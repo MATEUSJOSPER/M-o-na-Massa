@@ -603,6 +603,38 @@ export default function App() {
 
     loadInitialSupabaseData();
 
+    // Verifica se o cliente acabou de voltar do Checkout oficial do Mercado Pago
+    const urlParams = new URLSearchParams(window.location.search);
+    const mpStatus = urlParams.get('mp_status');
+    const returnedReqId = urlParams.get('req');
+    if (mpStatus === 'approved' && returnedReqId) {
+      setSelectedRequestId(returnedReqId);
+      setRequests((prev) =>
+        prev.map((r) => (r.id === returnedReqId ? { ...r, status: 'in_progress' } : r))
+      );
+      setPayments((prev) =>
+        prev.map((p) =>
+          p.requestId === returnedReqId ? { ...p, status: 'held_in_escrow' } : p
+        )
+      );
+      supabase
+        .from('service_requests')
+        .update({ status: 'in_progress' })
+        .eq('id', returnedReqId)
+        .then(() => {});
+      supabase
+        .from('payments')
+        .update({ status: 'held_in_escrow' })
+        .eq('request_id', returnedReqId)
+        .then(() => {});
+      setScreen('tracking');
+      showToast('Pagamento aprovado no Mercado Pago! Valor retido com proteção.');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (mpStatus === 'failure') {
+      showToast('O pagamento não foi concluído no Mercado Pago. Você pode tentar novamente.');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
     const channel = supabase
       .channel('mao-na-massa-realtime')
       .on(
@@ -917,6 +949,7 @@ export default function App() {
     let paymentId = `pay-${Date.now()}`;
 
     if (supabase) {
+      // 1. Registra a intenção de pagamento protegido no banco
       const { data: payData } = await supabase
         .from('payments')
         .insert({
@@ -932,12 +965,45 @@ export default function App() {
           platform_fee_cents: feeCents,
           pro_payout_cents: quote.priceCents - feeCents,
           method,
-          status: 'held_in_escrow',
+          status: 'pending_payment',
         })
         .select()
         .single();
 
       if (payData?.id) paymentId = payData.id;
+
+      // 2. Chama a Edge Function create-mp-checkout para gerar o link real do Mercado Pago
+      try {
+        showToast('Gerando checkout seguro do Mercado Pago...');
+        const { data: mpData, error: mpError } = await supabase.functions.invoke(
+          'create-mp-checkout',
+          {
+            body: {
+              requestId: req.id,
+              quoteId: quote.id,
+              title: req.title,
+              servicePriceCents: quote.priceCents,
+              method,
+              backUrl: window.location.origin,
+            },
+          }
+        );
+
+        if (!mpError && mpData?.init_point) {
+          window.location.href = mpData.init_point;
+          return;
+        }
+        if (mpError || mpData?.error) {
+          showToast(
+            `Aviso Mercado Pago: ${mpData?.error || mpError.message}. Verifique o MP_ACCESS_TOKEN.`
+          );
+          return;
+        }
+      } catch (err) {
+        console.error('Erro ao conectar Mercado Pago:', err);
+        showToast('Não foi possível abrir o Mercado Pago agora. Tente novamente.');
+        return;
+      }
 
       await supabase
         .from('service_requests')
