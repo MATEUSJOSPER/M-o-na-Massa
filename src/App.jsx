@@ -677,41 +677,52 @@ export default function App() {
 
     return () => {
       supabase.removeChannel(channel);
-      // 2. Chama a Edge Function create-mp-checkout via cliente oficial Supabase
-      try {
-        showToast('Gerando checkout seguro do Mercado Pago...');
-        const { data: mpData, error: fnError } = await supabase.functions.invoke(
-          'create-mp-checkout',
-          {
-            body: {
-              requestId: req.id,
-              quoteId: quote.id,
-              title: req.title,
-              servicePriceCents: quote.priceCents,
-              method,
-              backUrl: window.location.origin,
-            },
-          }
-        );
+    };
+  }, []);
 
-        if (!fnError && mpData?.init_point) {
-          window.location.href = mpData.init_point;
+  const profilesMap = Object.fromEntries(profilesList.map((p) => [p.id, p]));
+  const currentUser = profilesMap[currentUserId] || profilesList[0];
+
+  function showToast(msg) {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 4200);
+  }
+
+  async function handleRegisterAccount(newAccountData) {
+    let userId =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `user-${Date.now()}`;
+
+    if (supabase) {
+      const cleanEmail = newAccountData.email.trim().toLowerCase();
+      const cleanPassword = newAccountData.password || 'MaoNaMassa@2026';
+
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password: cleanPassword,
+        options: {
+          data: { full_name: newAccountData.fullName.trim() },
+        },
+      });
+
+      if (authError) {
+        if (authError.message?.toLowerCase().includes('already registered')) {
+          const { data: signInData } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password: cleanPassword,
+          });
+          if (signInData?.user?.id) {
+            userId = signInData.user.id;
+          } else {
+            showToast('Este e-mail já possui cadastro. Clique na aba "Já tenho conta" para entrar.');
+            return;
+          }
+        } else {
+          showToast(`Erro no cadastro: ${authError.message}`);
           return;
         }
-
-        const detailMsg =
-          mpData?.error ||
-          fnError?.message ||
-          'Verifique se a função create-mp-checkout está publicada no Supabase.';
-        showToast(`Aviso Mercado Pago: ${detailMsg}`);
-        return;
-      } catch (err) {
-        console.error('Erro ao conectar Mercado Pago:', err);
-        showToast(`Erro ao conectar Mercado Pago: ${err?.message || 'tente novamente'}`);
-        return;
-      }
-
-      if (authData?.user?.id) {
+      } else if (authData?.user?.id) {
         userId = authData.user.id;
       }
 
@@ -734,7 +745,9 @@ export default function App() {
       });
 
       if (profileError) {
-        showToast(`Erro ao salvar perfil: ${profileError.message}`);
+        showToast(
+          `Aviso ao salvar perfil no Supabase: ${profileError.message}. Confira se o SQL foi executado e se a confirmação de e-mail está desligada em Authentication → Providers → Email.`
+        );
         return;
       }
     }
@@ -972,52 +985,39 @@ export default function App() {
 
       if (payData?.id) paymentId = payData.id;
 
-      // 2. Chama a Edge Function create-mp-checkout para gerar o link real do Mercado Pago
+      // 2. Chama a Edge Function create-mp-checkout via cliente oficial Supabase
       try {
         showToast('Gerando checkout seguro do Mercado Pago...');
-        const fnResponse = await fetch(
-          `${SUPABASE_URL}/functions/v1/create-mp-checkout`,
+        const { data: mpData, error: fnError } = await supabase.functions.invoke(
+          'create-mp-checkout',
           {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              apikey: SUPABASE_ANON_KEY,
-              Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-            },
-            body: JSON.stringify({
+            body: {
               requestId: req.id,
               quoteId: quote.id,
               title: req.title,
               servicePriceCents: quote.priceCents,
               method,
               backUrl: window.location.origin,
-            }),
+            },
           }
         );
 
-        const mpData = await fnResponse.json().catch(() => ({}));
-
-        if (fnResponse.ok && mpData?.init_point) {
+        if (!fnError && mpData?.init_point) {
           window.location.href = mpData.init_point;
           return;
         }
 
-        showToast(
-          `Aviso Mercado Pago (${fnResponse.status}): ${
-            mpData?.error || mpData?.message || 'Verifique a Edge Function create-mp-checkout.'
-          }`
-        );
+        const detailMsg =
+          mpData?.error ||
+          fnError?.message ||
+          'Verifique se a função create-mp-checkout está publicada no Supabase.';
+        showToast(`Aviso Mercado Pago: ${detailMsg}`);
         return;
       } catch (err) {
         console.error('Erro ao conectar Mercado Pago:', err);
-        showToast('Falha de rede ao chamar create-mp-checkout. Verifique se a função está publicada.');
+        showToast(`Erro ao conectar Mercado Pago: ${err?.message || 'tente novamente'}`);
         return;
       }
-
-      await supabase
-        .from('service_requests')
-        .update({ status: 'in_progress' })
-        .eq('id', requestId);
     }
 
     const newPay = {
