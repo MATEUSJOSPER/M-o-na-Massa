@@ -975,33 +975,42 @@ export default function App() {
       // 2. Chama a Edge Function create-mp-checkout para gerar o link real do Mercado Pago
       try {
         showToast('Gerando checkout seguro do Mercado Pago...');
-        const { data: mpData, error: mpError } = await supabase.functions.invoke(
-          'create-mp-checkout',
+        const fnResponse = await fetch(
+          `${SUPABASE_URL}/functions/v1/create-mp-checkout`,
           {
-            body: {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+            },
+            body: JSON.stringify({
               requestId: req.id,
               quoteId: quote.id,
               title: req.title,
               servicePriceCents: quote.priceCents,
               method,
               backUrl: window.location.origin,
-            },
+            }),
           }
         );
 
-        if (!mpError && mpData?.init_point) {
+        const mpData = await fnResponse.json().catch(() => ({}));
+
+        if (fnResponse.ok && mpData?.init_point) {
           window.location.href = mpData.init_point;
           return;
         }
-        if (mpError || mpData?.error) {
-          showToast(
-            `Aviso Mercado Pago: ${mpData?.error || mpError.message}. Verifique o MP_ACCESS_TOKEN.`
-          );
-          return;
-        }
+
+        showToast(
+          `Aviso Mercado Pago (${fnResponse.status}): ${
+            mpData?.error || mpData?.message || 'Verifique a Edge Function create-mp-checkout.'
+          }`
+        );
+        return;
       } catch (err) {
         console.error('Erro ao conectar Mercado Pago:', err);
-        showToast('Não foi possível abrir o Mercado Pago agora. Tente novamente.');
+        showToast('Falha de rede ao chamar create-mp-checkout. Verifique se a função está publicada.');
         return;
       }
 
