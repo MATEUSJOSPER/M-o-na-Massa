@@ -677,37 +677,37 @@ export default function App() {
 
     return () => {
       supabase.removeChannel(channel);
-    };
-  }, []);
+      // 2. Chama a Edge Function create-mp-checkout via cliente oficial Supabase
+      try {
+        showToast('Gerando checkout seguro do Mercado Pago...');
+        const { data: mpData, error: fnError } = await supabase.functions.invoke(
+          'create-mp-checkout',
+          {
+            body: {
+              requestId: req.id,
+              quoteId: quote.id,
+              title: req.title,
+              servicePriceCents: quote.priceCents,
+              method,
+              backUrl: window.location.origin,
+            },
+          }
+        );
 
-  const profilesMap = {};
-  profilesList.forEach((p) => {
-    profilesMap[p.id] = p;
-  });
+        if (!fnError && mpData?.init_point) {
+          window.location.href = mpData.init_point;
+          return;
+        }
 
-  const currentUser = profilesMap[currentUserId] || profilesList[0];
-
-  function showToast(msg) {
-    setToastMsg(msg);
-    setTimeout(() => {
-      setToastMsg((prev) => (prev === msg ? '' : prev));
-    }, 3500);
-  }
-
-  async function handleRegisterAccount(newAccountData) {
-    let userId = `user-${Date.now()}`;
-
-    if (supabase) {
-      const cleanEmail = newAccountData.email.trim().toLowerCase();
-      const userPassword = newAccountData.password || 'MaoNaMassa@2026';
-
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email: cleanEmail,
-        password: userPassword,
-      });
-
-      if (authError) {
-        showToast(`Erro no cadastro: ${authError.message}`);
+        const detailMsg =
+          mpData?.error ||
+          fnError?.message ||
+          'Verifique se a função create-mp-checkout está publicada no Supabase.';
+        showToast(`Aviso Mercado Pago: ${detailMsg}`);
+        return;
+      } catch (err) {
+        console.error('Erro ao conectar Mercado Pago:', err);
+        showToast(`Erro ao conectar Mercado Pago: ${err?.message || 'tente novamente'}`);
         return;
       }
 
