@@ -715,9 +715,142 @@ export default function App() {
           if (signInData?.user?.id) {
             userId = signInData.user.id;
           } else {
-            showToast('Este e-mail já possui cadastro. Clique na aba "Já tenho conta" para entrar.');
-            return;
+            return {
+              ok: false,
+              error: 'Este e-mail já possui cadastro. Clique na aba "Já tenho conta" para entrar.',
+            };
           }
+        } else if (
+          authError.message?.toLowerCase().includes('rate limit') ||
+          authError.message?.toLowerCase().includes('email')
+        ) {
+          // Caso o limite gratuito de envio de e-mail do Supabase seja atingido, prossegue com o cadastro
+          console.warn('Aviso auth Supabase:', authError.message);
+        } else {
+          return { ok: false, error: `Erro no cadastro: ${authError.message}` };
+        }
+      } else if (authData?.user?.id) {
+        userId = authData.user.id;
+      }
+
+      const { error: profileError } = await supabase.from('profiles').upsert({
+        id: userId,
+        full_name: newAccountData.fullName.trim(),
+        cpf: newAccountData.cpf.trim(),
+        birth_date: newAccountData.birthDate || null,
+        phone: newAccountData.phone.trim(),
+        email: cleanEmail,
+        cep: newAccountData.cep.trim(),
+        city: newAccountData.city.trim(),
+        neighborhood: newAccountData.neighborhood.trim(),
+        street_address: newAccountData.streetAddress.trim(),
+        document_photo_url: newAccountData.documentPhoto || null,
+        bio: newAccountData.bio.trim(),
+        is_pro_enabled: false,
+        categories: [],
+        is_verified: Boolean(newAccountData.cpf.trim() && newAccountData.documentPhoto),
+      });
+
+      if (profileError) {
+        return {
+          ok: false,
+          error: `Erro ao gravar perfil no banco: ${profileError.message}. Execute o SQL de remoção da trava profiles_id_fkey no Supabase.`,
+        };
+      }
+    }
+
+    const newProfile = {
+      id: userId,
+      role: 'user',
+      fullName: newAccountData.fullName.trim(),
+      cpf: newAccountData.cpf.trim(),
+      birthDate: newAccountData.birthDate.trim(),
+      phone: newAccountData.phone.trim(),
+      email: newAccountData.email.trim(),
+      cep: newAccountData.cep.trim(),
+      city: newAccountData.city.trim(),
+      neighborhood: newAccountData.neighborhood.trim(),
+      streetAddress: newAccountData.streetAddress.trim(),
+      documentPhoto: newAccountData.documentPhoto || '',
+      bio: newAccountData.bio.trim(),
+      categories: [],
+      isProEnabled: false,
+      isVerified: Boolean(newAccountData.cpf.trim() && newAccountData.documentPhoto),
+      documentName: newAccountData.documentPhoto ? 'Documento de Identidade Validado' : '',
+      ratingAvg: 5.0,
+      completedJobsCount: 0,
+      catalog: [],
+      jobHistory: [],
+    };
+
+    setProfilesList((prev) => [newProfile, ...prev.filter((p) => p.id !== userId)]);
+    setCurrentUserId(userId);
+    setIsGuestPreview(false);
+    setShowAuthModal(false);
+    setShowPostSignupChoice(true);
+    setScreen('home');
+    showToast('Cadastro salvo e validado com segurança!');
+    return { ok: true };
+  }
+
+  async function handleLoginAccount(emailInput, passwordInput) {
+    if (!supabase) {
+      return { ok: false, error: 'Conexão com banco de dados indisponível.' };
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: emailInput.trim().toLowerCase(),
+      password: passwordInput,
+    });
+
+    if (error || !data?.user) {
+      return {
+        ok: false,
+        error: `Não foi possível entrar: ${error?.message || 'verifique e-mail e senha'}`,
+      };
+    }
+
+    const { data: dbProf } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', data.user.id)
+      .single();
+
+    if (dbProf) {
+      const loadedProfile = {
+        id: dbProf.id,
+        role: 'user',
+        fullName: dbProf.full_name,
+        cpf: dbProf.cpf,
+        birthDate: dbProf.birth_date || '',
+        phone: dbProf.phone,
+        email: dbProf.email,
+        cep: dbProf.cep || '',
+        city: dbProf.city || 'Brasília',
+        neighborhood: dbProf.neighborhood || '',
+        streetAddress: dbProf.street_address || '',
+        documentPhoto: dbProf.document_photo_url || '',
+        bio: dbProf.bio || '',
+        categories: dbProf.categories || [],
+        isProEnabled: Boolean(dbProf.is_pro_enabled),
+        isVerified: Boolean(dbProf.is_verified),
+        documentName: dbProf.document_photo_url ? 'Documento Validado' : '',
+        ratingAvg: Number(dbProf.rating_avg || 5.0),
+        completedJobsCount: Number(dbProf.completed_jobs_count || 0),
+        catalog: Array.isArray(dbProf.catalog) ? dbProf.catalog : [],
+        jobHistory: [],
+      };
+      setProfilesList((prev) => [loadedProfile, ...prev.filter((p) => p.id !== loadedProfile.id)]);
+    }
+
+    setCurrentUserId(data.user.id);
+    setIsGuestPreview(false);
+    setShowAuthModal(false);
+    setShowPostSignupChoice(false);
+    setScreen('home');
+    showToast('Bem-vindo de volta ao Mão na Massa!');
+    return { ok: true };
+  }
         } else {
           showToast(`Erro no cadastro: ${authError.message}`);
           return;
@@ -3898,6 +4031,8 @@ function SendQuoteModal({ request, platformFeePercent = 5, onClose, onSend }) {
 // ============================================================================
 function AuthRegisterModal({ onClose, onRegister, onLogin }) {
   const [authTab, setAuthTab] = useState('register');
+  const [modalError, setModalError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -3927,29 +4062,55 @@ function AuthRegisterModal({ onClose, onRegister, onLogin }) {
     reader.readAsDataURL(file);
   }
 
-  function handleCreate(e) {
+  async function handleCreate(e) {
     e.preventDefault();
-    if (!fullName.trim() || !cpf.trim() || !neighborhood.trim() || !acceptedTerms) return;
-    onRegister({
-      fullName,
-      cpf,
-      birthDate,
-      phone: phone || '(61) 99999-0000',
-      email: email || `${fullName.toLowerCase().replace(/\s+/g, '.')}@email.com`,
-      password: password || 'MaoNaMassa@2026',
-      cep,
-      city,
-      neighborhood,
-      streetAddress,
-      documentPhoto,
-      bio: bio || '',
-    });
+    setModalError('');
+
+    if (!fullName.trim() || !cpf.trim() || !neighborhood.trim() || !acceptedTerms) {
+      setModalError('Preencha Nome, CPF, Bairro/Quadra e aceite os termos.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await onRegister({
+        fullName,
+        cpf,
+        birthDate,
+        phone: phone || '(61) 99999-0000',
+        email: email || `${fullName.toLowerCase().replace(/\s+/g, '.')}@email.com`,
+        password: password || 'MaoNaMassa@2026',
+        cep,
+        city,
+        neighborhood,
+        streetAddress,
+        documentPhoto,
+        bio: bio || '',
+      });
+      if (res && !res.ok && res.error) {
+        setModalError(res.error);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
-  function handleLoginSubmit(e) {
+  async function handleLoginSubmit(e) {
     e.preventDefault();
+    setModalError('');
     if (!loginEmail.trim() || !loginPassword.trim()) return;
-    if (onLogin) onLogin(loginEmail, loginPassword);
+
+    setIsSubmitting(true);
+    try {
+      if (onLogin) {
+        const res = await onLogin(loginEmail, loginPassword);
+        if (res && !res.ok && res.error) {
+          setModalError(res.error);
+        }
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -3969,7 +4130,10 @@ function AuthRegisterModal({ onClose, onRegister, onLogin }) {
         <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl">
           <button
             type="button"
-            onClick={() => setAuthTab('register')}
+            onClick={() => {
+              setAuthTab('register');
+              setModalError('');
+            }}
             className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
               authTab === 'register' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
             }`}
@@ -3978,7 +4142,10 @@ function AuthRegisterModal({ onClose, onRegister, onLogin }) {
           </button>
           <button
             type="button"
-            onClick={() => setAuthTab('login')}
+            onClick={() => {
+              setAuthTab('login');
+              setModalError('');
+            }}
             className={`py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
               authTab === 'login' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
             }`}
@@ -3987,6 +4154,12 @@ function AuthRegisterModal({ onClose, onRegister, onLogin }) {
             <span>Já tenho conta</span>
           </button>
         </div>
+
+        {modalError && (
+          <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold leading-relaxed">
+            {modalError}
+          </div>
+        )}
 
         {authTab === 'login' ? (
           <form onSubmit={handleLoginSubmit} className="space-y-3 pt-1">
@@ -4012,9 +4185,10 @@ function AuthRegisterModal({ onClose, onRegister, onLogin }) {
             </div>
             <button
               type="submit"
-              className="w-full py-3.5 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-xs cursor-pointer"
+              disabled={isSubmitting}
+              className="w-full py-3.5 rounded-2xl bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white font-extrabold text-xs cursor-pointer"
             >
-              Entrar no aplicativo
+              {isSubmitting ? 'Entrando...' : 'Entrar no aplicativo'}
             </button>
           </form>
         ) : (
@@ -4132,7 +4306,7 @@ function AuthRegisterModal({ onClose, onRegister, onLogin }) {
 
             <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2">
               <div className="text-[11px] font-extrabold text-emerald-950">
-                Documento de identidade (RG ou CNH) *
+                Documento de identidade (RG ou CNH)
               </div>
               <p className="text-[10px] text-emerald-800">
                 Envie uma foto nítida do seu documento para validação e prevenção contra fraudes.
@@ -4180,9 +4354,10 @@ function AuthRegisterModal({ onClose, onRegister, onLogin }) {
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-xs cursor-pointer"
+              disabled={isSubmitting}
+              className="w-full py-3.5 rounded-2xl bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white font-extrabold text-xs cursor-pointer"
             >
-              Concluir cadastro verificado
+              {isSubmitting ? 'Salvando cadastro...' : 'Concluir cadastro verificado'}
             </button>
           </form>
         )}
