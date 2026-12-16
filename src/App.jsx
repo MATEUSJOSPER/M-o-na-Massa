@@ -1240,7 +1240,19 @@ export default function App() {
             </span>
           </div>
 
-          {isGuestPreview ? (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isAppInstalled && (
+              <button
+                type="button"
+                onClick={handleInstallAppClick}
+                className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold flex items-center gap-1 cursor-pointer transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Baixar App</span>
+              </button>
+            )}
+
+            {isGuestPreview ? (
             <button
               type="button"
               onClick={() => setShowAuthModal(true)}
@@ -1265,6 +1277,7 @@ export default function App() {
               </button>
             </div>
           )}
+          </div>
         </div>
 
         {/* Cabeçalho Principal */}
@@ -1440,6 +1453,68 @@ export default function App() {
         </main>
 
         {/* Modal de Checkout Protegido (Mercado Pago Pix / Cartão) */}
+        {/* Modal de Instruções para Instalar o App no Celular */}
+        {showInstallHelpModal && (
+          <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+            <div className="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-blue-600 text-white font-black flex items-center justify-center text-xs">
+                    MM
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Instalar Mão na Massa
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Acesso rápido direto da tela inicial
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowInstallHelpModal(false)}
+                  className="p-1.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5 text-xs text-slate-700">
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                  <p className="font-extrabold text-slate-900">Android (Google Chrome):</p>
+                  <p>
+                    1. Abra este link diretamente no <strong>Google Chrome</strong> (fora do WhatsApp).
+                  </p>
+                  <p>
+                    2. Toque nos três pontinhos <strong>⋮</strong> no canto superior direito e escolha{' '}
+                    <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>.
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                  <p className="font-extrabold text-slate-900">iPhone (Safari):</p>
+                  <p>
+                    1. Abra este link no navegador <strong>Safari</strong>.
+                  </p>
+                  <p>
+                    2. Toque no ícone <strong>Compartilhar</strong> (quadrado com seta para cima) e escolha{' '}
+                    <strong>Adicionar à Tela de Início</strong>.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowInstallHelpModal(false)}
+                className="w-full py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Entendi
+              </button>
+            </div>
+          </div>
+        )}
+
         {checkoutQuote && (
           <ProtectedCheckoutModal
             quote={checkoutQuote}
