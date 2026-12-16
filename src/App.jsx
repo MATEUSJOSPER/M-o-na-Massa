@@ -38,6 +38,7 @@ import {
   LogIn,
   LogOut,
   Trash2,
+  Download,
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 
@@ -407,6 +408,51 @@ export default function App() {
   const [cityFilter, setCityFilter] = useState('Brasília');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Estado para o botão de instalação do PWA
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isAppInstalled, setIsAppInstalled] = useState(false);
+  const [showInstallHelpModal, setShowInstallHelpModal] = useState(false);
+
+  useEffect(() => {
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+    if (standalone) {
+      setIsAppInstalled(true);
+    }
+
+    function handleBeforeInstallPrompt(e) {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    }
+
+    function handleAppInstalled() {
+      setIsAppInstalled(true);
+      setDeferredInstallPrompt(null);
+      showToast('Mão na Massa instalado com sucesso no seu aparelho!');
+    }
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  async function handleInstallAppClick() {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setIsAppInstalled(true);
+        setDeferredInstallPrompt(null);
+      }
+      return;
+    }
+    setShowInstallHelpModal(true);
+  }
 
   // Carrega dados reais do Supabase e detecta retorno do Mercado Pago
   useEffect(() => {
