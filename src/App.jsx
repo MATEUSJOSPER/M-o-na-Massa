@@ -3726,3 +3726,45 @@ function ProfileScreen({
     </div>
   );
 }
+
+// ============================================================================
+// LOGO MODERNO DO APP (MÃO NA MASSA)
+// ============================================================================
+export function ModernAppLogo({ className = 'w-10 h-10' }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} fill="none" aria-label="Logo Mão na Massa">
+      <defs>
+        <linearGradient id="logoGrad" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#1d4ed8" />
+          <stop offset="45%" stopColor="#0284c7" />
+          <stop offset="100%" stopColor="#10b981" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#logoGrad)" />
+      {/* Silhueta da Casa */}
+      <path
+        d="M16 31L32 17L48 31V46C48 47.1 47.1 48 46 48H18C16.9 48 16 47.1 16 46V31Z"
+        stroke="#ffffff"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M42 22V17H38" stroke="#ffffff" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Silhueta da Mão estilizada */}
+      <path
+        d="M26 38.5C25 35 27 31.5 29.5 29.5C32 27.5 35.5 27.5 37.5 29.5C39.5 31.5 41.5 34.5 41.5 38.5C41.5 42 39 44.5 36.5 45"
+        stroke="#ffffff"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Chave de fenda / ferramenta de manutenção */}
+      <path
+        d="M28 41L35 34M25 35L33 43"
+        stroke="#a7f3d0"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
