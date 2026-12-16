@@ -1284,9 +1284,11 @@ export default function App() {
         <header className="bg-gradient-to-r from-blue-700 via-blue-600 to-emerald-600 text-white px-4 pt-4 pb-5 rounded-b-3xl shadow-md">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-xs flex items-center justify-center border border-white/25">
-                <Home className="w-5 h-5 text-white" />
-              </div>
+              <img
+                src="/icon-192.png"
+                alt="Mão na Massa"
+                className="w-10 h-10 rounded-2xl object-cover border border-white/25 shadow-sm"
+              />
               <div>
                 <h1 className="text-lg font-extrabold tracking-tight leading-none">
                   Mão na Massa
@@ -1459,9 +1461,11 @@ export default function App() {
             <div className="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-xl bg-blue-600 text-white font-black flex items-center justify-center text-xs">
-                    MM
-                  </div>
+                  <img
+                    src="/icon-192.png"
+                    alt="Mão na Massa"
+                    className="w-9 h-9 rounded-xl object-cover shadow-sm"
+                  />
                   <div>
                     <h3 className="text-sm font-extrabold text-slate-900">
                       Instalar Mão na Massa
