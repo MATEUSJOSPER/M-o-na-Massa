@@ -38,6 +38,7 @@ import {
   LogIn,
   LogOut,
   Trash2,
+  Download,
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 
@@ -407,6 +408,51 @@ export default function App() {
   const [cityFilter, setCityFilter] = useState('Brasília');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Estado para o botão de instalação do PWA
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isAppInstalled, setIsAppInstalled] = useState(false);
+  const [showInstallHelpModal, setShowInstallHelpModal] = useState(false);
+
+  useEffect(() => {
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+    if (standalone) {
+      setIsAppInstalled(true);
+    }
+
+    function handleBeforeInstallPrompt(e) {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    }
+
+    function handleAppInstalled() {
+      setIsAppInstalled(true);
+      setDeferredInstallPrompt(null);
+      showToast('Mão na Massa instalado com sucesso no seu aparelho!');
+    }
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  async function handleInstallAppClick() {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setIsAppInstalled(true);
+        setDeferredInstallPrompt(null);
+      }
+      return;
+    }
+    setShowInstallHelpModal(true);
+  }
 
   // Carrega dados reais do Supabase e detecta retorno do Mercado Pago
   useEffect(() => {
@@ -935,7 +981,6 @@ export default function App() {
     const breakdown = calculateFeeBreakdown(quote.priceCents, method);
     const reqObj = requests.find((r) => r.id === quote.requestId);
 
-    // 1. Tenta gerar o link oficial de pagamento real no Mercado Pago via Edge Function
     if (supabase) {
       try {
         const { data: mpData, error: mpError } = await supabase.functions.invoke(
@@ -967,7 +1012,6 @@ export default function App() {
       }
     }
 
-    // 2. Fallback: registra pagamento protegido diretamente no banco caso o checkout externo não abra
     let insertedPayId = 'pay-' + Date.now();
 
     if (supabase) {
@@ -1194,31 +1238,44 @@ export default function App() {
             </span>
           </div>
 
-          {isGuestPreview ? (
-            <button
-              type="button"
-              onClick={() => setShowAuthModal(true)}
-              className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold flex items-center gap-1 cursor-pointer"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Cadastrar / Entrar</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-emerald-300 font-bold truncate max-w-[100px]">
-                ✓ {currentUser.fullName.split(' ')[0]}
-              </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isAppInstalled && (
               <button
                 type="button"
-                onClick={() => handleLogoutAccount(true)}
-                title="Sair ou trocar de conta"
-                className="px-2 py-1 rounded-lg bg-white/10 hover:bg-red-500/80 text-white font-bold flex items-center gap-1 cursor-pointer transition"
+                onClick={handleInstallAppClick}
+                className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold flex items-center gap-1 cursor-pointer transition"
               >
-                <LogOut className="w-3 h-3" />
-                <span>Sair</span>
+                <Download className="w-3.5 h-3.5" />
+                <span>Baixar App</span>
               </button>
-            </div>
-          )}
+            )}
+
+            {isGuestPreview ? (
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(true)}
+                className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Entrar</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-emerald-300 font-bold truncate max-w-[80px]">
+                  ✓ {currentUser.fullName.split(' ')[0]}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleLogoutAccount(true)}
+                  title="Sair ou trocar de conta"
+                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-red-500/80 text-white font-bold flex items-center gap-1 cursor-pointer transition"
+                >
+                  <LogOut className="w-3 h-3" />
+                  <span>Sair</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Cabeçalho Principal */}
@@ -1386,12 +1443,76 @@ export default function App() {
             <ProfileScreen
               user={currentUser}
               platformFeePercent={PLATFORM_FEE_PERCENT}
+              isAppInstalled={isAppInstalled}
+              onInstallApp={handleInstallAppClick}
               onUpdateProfile={handleUpdateProfile}
               onOpenRegister={() => handleLogoutAccount(true)}
               onLogout={() => handleLogoutAccount(false)}
             />
           )}
         </main>
+
+        {/* Modal de Instruções para Instalar o App no Celular */}
+        {showInstallHelpModal && (
+          <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+            <div className="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-blue-600 text-white font-black flex items-center justify-center text-xs">
+                    MM
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Instalar Mão na Massa
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Acesso rápido direto da tela inicial
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowInstallHelpModal(false)}
+                  className="p-1.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5 text-xs text-slate-700">
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                  <p className="font-extrabold text-slate-900">Android (Google Chrome):</p>
+                  <p>
+                    1. Abra este link diretamente no <strong>Google Chrome</strong> (fora do WhatsApp).
+                  </p>
+                  <p>
+                    2. Toque nos três pontinhos <strong>⋮</strong> no canto superior direito e escolha{' '}
+                    <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>.
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                  <p className="font-extrabold text-slate-900">iPhone (Safari):</p>
+                  <p>
+                    1. Abra este link no navegador <strong>Safari</strong>.
+                  </p>
+                  <p>
+                    2. Toque no ícone <strong>Compartilhar</strong> (quadrado com seta para cima) e escolha{' '}
+                    <strong>Adicionar à Tela de Início</strong>.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowInstallHelpModal(false)}
+                className="w-full py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Entendi
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Modal de Checkout Protegido (Mercado Pago Pix / Cartão) */}
         {checkoutQuote && (
@@ -3070,538 +3191,3 @@ function AuthRegistrationModal({ onClose, onRegister, onLogin }) {
           password,
           cep,
           city,
-          neighborhood,
-          streetAddress,
-          isProEnabled,
-          categories,
-          bio,
-        });
-      }
-    } catch (err) {
-      setFormFeedback(err.message || 'Erro ao processar solicitação.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 overflow-y-auto">
-      <div className="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-blue-600" />
-            <h3 className="text-base font-extrabold text-slate-900">
-              {mode === 'register' ? 'Cadastro Único Verificado' : 'Entrar na sua conta'}
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Alternador Entrar / Criar Cadastro */}
-        <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl mt-3">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('register');
-              setFormFeedback('');
-            }}
-            className={`py-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
-              mode === 'register' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Criar cadastro
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setFormFeedback('');
-            }}
-            className={`py-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
-              mode === 'login' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Já tenho conta
-          </button>
-        </div>
-
-        {formFeedback && (
-          <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{formFeedback}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          {mode === 'register' && (
-            <>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Nome completo (conforme documento)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Ex: João da Silva Santos"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">CPF</label>
-                  <input
-                    type="text"
-                    required
-                    value={cpf}
-                    onChange={(e) => setCpf(e.target.value)}
-                    placeholder="000.000.000-00"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Data de nascimento
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={birthDate}
-                    onChange={(e) => setBirthDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Celular / WhatsApp
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="(61) 99999-0000"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                />
-              </div>
-            </>
-          )}
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">E-mail</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="seuemail@exemplo.com"
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Senha (mínimo 6 caracteres)
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••"
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-            />
-          </div>
-
-          {mode === 'register' && (
-            <>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">CEP</label>
-                  <input
-                    type="text"
-                    required
-                    value={cep}
-                    onChange={(e) => setCep(e.target.value)}
-                    placeholder="70000-000"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Cidade</label>
-                  <input
-                    type="text"
-                    required
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Bairro / Região
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={neighborhood}
-                  onChange={(e) => setNeighborhood(e.target.value)}
-                  placeholder="Ex: Asa Norte"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Endereço completo (protegido até o fechamento)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={streetAddress}
-                  onChange={(e) => setStreetAddress(e.target.value)}
-                  placeholder="Quadra, bloco, rua e número"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                />
-              </div>
-
-              {/* Opção de já ativar o Perfil Profissional no mesmo cadastro */}
-              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 space-y-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={isProEnabled}
-                    onChange={(e) => setIsProEnabled(e.target.checked)}
-                    className="rounded text-emerald-600"
-                  />
-                  <span className="text-xs font-extrabold text-emerald-950">
-                    Também quero prestar serviços (taxa 5% fixa)
-                  </span>
-                </label>
-
-                {isProEnabled && (
-                  <div className="space-y-2 pt-1">
-                    <div className="flex flex-wrap gap-1.5">
-                      {CATEGORIES.map((cat) => (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => toggleCat(cat.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
-                            categories.includes(cat.id)
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-white text-slate-700 border-slate-200'
-                          }`}
-                        >
-                          {cat.name}
-                        </button>
-                      ))}
-                    </div>
-                    <input
-                      type="text"
-                      value={bio}
-                      onChange={(e) => setBio(e.target.value)}
-                      placeholder="Resumo da sua experiência profissional..."
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs"
-                    />
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-extrabold text-sm shadow-md cursor-pointer"
-          >
-            {isSubmitting
-              ? 'Processando...'
-              : mode === 'register'
-              ? 'Concluir cadastro verificado'
-              : 'Entrar no Mão na Massa'}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// TELA DE PERFIL (ATIVAR/DESATIVAR MODO PROFISSIONAL, CATÁLOGO E TROCAR CONTA)
-// ============================================================================
-function ProfileScreen({
-  user,
-  platformFeePercent,
-  onUpdateProfile,
-  onOpenRegister,
-  onLogout,
-}) {
-  const [fullName, setFullName] = useState(user.fullName || '');
-  const [city, setCity] = useState(user.city || '');
-  const [neighborhood, setNeighborhood] = useState(user.neighborhood || '');
-  const [bio, setBio] = useState(user.bio || '');
-  const [isProEnabled, setIsProEnabled] = useState(Boolean(user.isProEnabled));
-  const [categories, setCategories] = useState(user.categories || []);
-  const [catalog, setCatalog] = useState(user.catalog || []);
-
-  const [newItemTitle, setNewItemTitle] = useState('');
-  const [newItemPrice, setNewItemPrice] = useState('');
-
-  useEffect(() => {
-    setFullName(user.fullName || '');
-    setCity(user.city || '');
-    setNeighborhood(user.neighborhood || '');
-    setBio(user.bio || '');
-    setIsProEnabled(Boolean(user.isProEnabled));
-    setCategories(user.categories || []);
-    setCatalog(user.catalog || []);
-  }, [user]);
-
-  function toggleCategory(catId) {
-    setCategories((prev) =>
-      prev.includes(catId) ? prev.filter((c) => c !== catId) : [...prev, catId]
-    );
-  }
-
-  function handleAddCatalogItem() {
-    const cents = Math.round((parseFloat(newItemPrice.replace(',', '.')) || 0) * 100);
-    if (!newItemTitle.trim() || cents < 1000) return;
-    const updated = [
-      ...catalog,
-      { id: 'cat-' + Date.now(), title: newItemTitle.trim(), priceCents: cents, duration: '1h' },
-    ];
-    setCatalog(updated);
-    setNewItemTitle('');
-    setNewItemPrice('');
-  }
-
-  function handleSaveAll(e) {
-    e.preventDefault();
-    onUpdateProfile({
-      fullName,
-      city,
-      neighborhood,
-      bio,
-      isProEnabled,
-      categories,
-      catalog,
-    });
-  }
-
-  return (
-    <div className="space-y-4">
-      {/* Cartão de Identidade Verificada */}
-      <div className="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white font-black flex items-center justify-center">
-            {user.fullName
-              .split(' ')
-              .slice(0, 2)
-              .map((n) => n[0])
-              .join('')}
-          </div>
-          <div>
-            <div className="flex items-center gap-1">
-              <h2 className="text-sm font-extrabold text-slate-900">{user.fullName}</h2>
-              <BadgeCheck className="w-4 h-4 text-blue-600" />
-            </div>
-            <p className="text-[11px] text-slate-500">CPF: {user.cpf} • {user.phone}</p>
-            <span className="inline-block mt-1 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
-              ✓ Identidade verificada
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Formulário de Edição */}
-      <form
-        onSubmit={handleSaveAll}
-        className="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-3.5"
-      >
-        <h3 className="text-sm font-extrabold text-slate-900">Meus dados e atuação</h3>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">Nome completo</label>
-          <input
-            type="text"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Cidade</label>
-            <input
-              type="text"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Bairro</label>
-            <input
-              type="text"
-              value={neighborhood}
-              onChange={(e) => setNeighborhood(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-            />
-          </div>
-        </div>
-
-        {/* Chave para Ativar/Desativar Prestação de Serviços */}
-        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-extrabold text-emerald-950">Modo Profissional</p>
-              <p className="text-[11px] text-emerald-800">
-                Receber ofertas e enviar orçamentos (taxa {platformFeePercent}% fixa)
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={isProEnabled}
-              onChange={(e) => setIsProEnabled(e.target.checked)}
-              className="w-5 h-5 accent-emerald-600 cursor-pointer"
-            />
-          </div>
-
-          {isProEnabled && (
-            <>
-              <div>
-                <label className="block text-[11px] font-bold text-emerald-950 mb-1.5">
-                  Áreas em que você trabalha:
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {CATEGORIES.map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => toggleCategory(cat.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                        categories.includes(cat.id)
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-white text-slate-700 border-slate-200'
-                      }`}
-                    >
-                      {cat.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-emerald-950 mb-1">
-                  Apresentação profissional
-                </label>
-                <textarea
-                  rows={2}
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-white text-xs"
-                />
-              </div>
-
-              {/* Catálogo de Preços Sugeridos */}
-              <div className="space-y-2">
-                <label className="block text-[11px] font-bold text-emerald-950">
-                  Minha tabela rápida de serviços (opcional):
-                </label>
-                {catalog.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-emerald-200 text-xs"
-                  >
-                    <span className="truncate max-w-[65%] font-medium">{item.title}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-extrabold text-emerald-700">
-                        {formatBRL(item.priceCents)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCatalog((prev) => prev.filter((c) => c.id !== item.id))
-                        }
-                        className="text-slate-400 hover:text-red-600 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={newItemTitle}
-                    onChange={(e) => setNewItemTitle(e.target.value)}
-                    placeholder="Ex: Troca de chuveiro"
-                    className="flex-1 px-2.5 py-2 rounded-xl border border-emerald-300 bg-white text-xs"
-                  />
-                  <input
-                    type="number"
-                    value={newItemPrice}
-                    onChange={(e) => setNewItemPrice(e.target.value)}
-                    placeholder="R$"
-                    className="w-20 px-2.5 py-2 rounded-xl border border-emerald-300 bg-white text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddCatalogItem}
-                    className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-
-        <button
-          type="submit"
-          className="w-full py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
-        >
-          Salvar alterações do perfil
-        </button>
-      </form>
-
-      {/* Botões de Trocar de Conta e Sair */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-4 shadow-xs space-y-2.5">
-        <button
-          type="button"
-          onClick={onOpenRegister}
-          className="w-full py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer"
-        >
-          <UserPlus className="w-3.5 h-3.5" />
-          <span>Trocar de conta ou criar novo cadastro</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onLogout}
-          className="w-full py-2.5 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-extrabold text-red-700 flex items-center justify-center gap-1.5 cursor-pointer"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>Sair da conta</span>
-        </button>
-      </div>
-    </div>
-  );
-}
