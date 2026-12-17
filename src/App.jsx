@@ -1,6 +1,3 @@
-Aqui está o **código completo** do `src/App.jsx` para você clicar em **Copiar** aqui no chat, colar inteiro no arquivo `src/App.jsx` do seu GitHub (`MATEUSJOSPER/M-o-na-Massa`) e clicar em **Commit changes**:
-
-```jsx
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Home,
@@ -1504,6 +1501,7 @@ export default function App() {
           {screen === 'profile' && (
             <ProfileScreen
               user={currentUser}
+              isGuestPreview={isGuestPreview}
               platformFeePercent={PLATFORM_FEE_PERCENT}
               onUpdateProfile={handleUpdateProfile}
               onOpenRegister={() => handleLogoutAccount(true)}
@@ -3473,6 +3471,7 @@ function AuthRegistrationModal({ onClose, onRegister, onLogin }) {
 // ============================================================================
 function ProfileScreen({
   user,
+  isGuestPreview,
   platformFeePercent,
   onUpdateProfile,
   onOpenRegister,
@@ -3498,6 +3497,82 @@ function ProfileScreen({
     setCategories(user.categories || []);
     setCatalog(user.catalog || []);
   }, [user]);
+
+  if (isGuestPreview) {
+    return (
+      <div className="space-y-4">
+        <div className="bg-gradient-to-br from-blue-700 via-blue-600 to-emerald-600 text-white rounded-3xl p-6 shadow-md text-center space-y-3">
+          <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 mx-auto flex items-center justify-center overflow-hidden shadow-sm">
+            <img
+              src="/icon-192.png"
+              alt="Mão na Massa"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <h2 className="text-lg font-black leading-tight">
+            Contrate ou trabalhe com segurança no Mão na Massa
+          </h2>
+          <p className="text-xs text-blue-50 leading-relaxed">
+            Um único cadastro gratuito conecta você aos melhores profissionais da sua região com{' '}
+            <strong>pagamento protegido</strong> e taxa fixa de apenas{' '}
+            <strong>{platformFeePercent}%</strong>.
+          </p>
+          <div className="pt-2 space-y-2.5">
+            <button
+              type="button"
+              onClick={onOpenRegister}
+              className="w-full py-3.5 rounded-2xl bg-white text-blue-700 hover:bg-blue-50 text-xs font-black shadow-sm flex items-center justify-center gap-2 cursor-pointer transition"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Criar meu cadastro grátis</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-3">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+            Por que criar sua conta agora?
+          </h3>
+
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-xs font-extrabold text-slate-900">Pagamento 100% Protegido</p>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                O valor só é liberado ao profissional depois que você confirmar que o serviço ficou pronto.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <Wrench className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-xs font-extrabold text-slate-900">Orçamentos Grátis e Sem Mensalidade</p>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                Profissionais não pagam nada para enviar propostas. Apenas {platformFeePercent}% fixa ao concluir o serviço.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <BadgeCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-xs font-extrabold text-slate-900">Perfis Verificados e Chat com GPS</p>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                Combine horário, envie fotos do problema e compartilhe a localização com total privacidade.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   function toggleCategory(catId) {
     setCategories((prev) =>
@@ -3728,4 +3803,3 @@ function ProfileScreen({
     </div>
   );
 }
-```
