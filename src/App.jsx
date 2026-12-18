@@ -935,9 +935,28 @@ export default function App() {
             catalog: profData.catalog || [],
           };
           setProfilesList((prev) => [
-            loadedProfile,
-            ...prev.filter((p) => p.id !== loadedProfile.id),
-          ]);
+          loadedProfile,
+          ...prev.filter((p) => p.id !== loadedProfile.id),
+        ]);
+        setCurrentUserId(authUser.id);
+        setIsGuestPreview(false);
+        setShowAuthModal(false);
+        showToast('Login realizado com sucesso!');
+        return;
+      }
+    }
+
+    const foundLocal = profilesList.find((p) => p.email.toLowerCase() === cleanEmail);
+    if (foundLocal) {
+      setCurrentUserId(foundLocal.id);
+      setIsGuestPreview(false);
+      setShowAuthModal(false);
+      showToast(`Bem-vindo de volta, ${foundLocal.fullName.split(' ')[0]}!`);
+    } else {
+      throw new Error('Conta não encontrada. Toque em "Criar cadastro" para se registrar.');
+    }
+  }
+
   async function handleGoogleSignIn() {
     if (!supabase) {
       showToast('Conecte o Supabase para usar o login com Google.');
@@ -959,7 +978,6 @@ export default function App() {
     }
   }
 
-  async function handleLogoutAccount(openLoginAfter = false) {
   async function handleForgotPassword(emailToReset) {
     const cleanEmail = (emailToReset || '').trim().toLowerCase();
     if (!cleanEmail) {
@@ -1015,37 +1033,13 @@ export default function App() {
     showToast(`Gorjeta de ${formatBRL(amountCents)} enviada! Obrigado por incentivar o profissional.`);
   }
 
-  async function handleCancelRequest(requestId, cancelReason) {
-    const archivedAt = Date.now();
+  async function handleLogoutAccount(openLoginAfter = false) {
     if (supabase) {
-      const { error } = await supabase
-        .from('service_requests')
-        .update({
-          status: 'cancelled',
-          dispute_reason: `Cancelado pelo cliente: ${cancelReason}`,
-        })
-        .eq('id', requestId);
-
-      if (error) {
-        console.error('Erro ao cancelar oferta no Supabase:', error);
+      try {
+        await supabase.auth.signOut();
+      } catch (err) {
+        console.error('Erro ao encerrar sessão:', err);
       }
-    }
-
-    setRequests((prev) =>
-      prev.map((r) =>
-        r.id === requestId
-          ? {
-              ...r,
-              status: 'cancelled',
-              archivedAt,
-              disputeReason: `Cancelado pelo cliente: ${cancelReason}`,
-            }
-          : r
-      )
-    );
-    setScreen('my-orders');
-    showToast('Oferta removida e movida para o Histórico (expira em 24h).');
-  }
     }
     setCurrentUserId('client-fernanda');
     setIsGuestPreview(true);
@@ -1099,6 +1093,7 @@ export default function App() {
   }
 
   async function handleCancelRequest(requestId, cancelReason) {
+    const archivedAt = Date.now();
     if (supabase) {
       const { error } = await supabase
         .from('service_requests')
@@ -1111,6 +1106,23 @@ export default function App() {
       if (error) {
         console.error('Erro ao cancelar oferta no Supabase:', error);
       }
+    }
+
+    setRequests((prev) =>
+      prev.map((r) =>
+        r.id === requestId
+          ? {
+              ...r,
+              status: 'cancelled',
+              archivedAt,
+              disputeReason: `Cancelado pelo cliente: ${cancelReason}`,
+            }
+          : r
+      )
+    );
+    setScreen('my-orders');
+    showToast('Oferta removida e movida para o Histórico (expira em 24h).');
+  }
     }
 
     setRequests((prev) =>
@@ -1346,7 +1358,7 @@ export default function App() {
       )
     );
     setPayments((prev) =>
-      prev.map((p) => (p.requestId === requestId ? { ...p, status: 'disputed' } : p))
+      prev.map((p) => (p.requestId === requestId ? { ...p, status: 'released' } : p))
     );
     showToast('Contestações abertas: o pagamento permanece bloqueado durante a mediação.');
   }
@@ -3043,6 +3055,9 @@ function ProfileScreen({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [pwdFeedback, setPwdFeedback] = useState('');
+
+  useEffect(() => {
+    setFullName(user.fullName || '');
     setCity(user.city || '');
     setNeighborhood(user.neighborhood || '');
     setBio(user.bio || '');
