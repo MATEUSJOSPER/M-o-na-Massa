@@ -522,25 +522,27 @@ export default function App() {
         if (!profRes.error) {
           setDbConnected(true);
           if (profRes.data) {
-            const mappedProfiles = profRes.data.map((p) => ({
-              id: p.id,
-              fullName: p.full_name,
-              cpf: p.cpf,
-              phone: p.phone,
-              email: p.email,
-              city: p.city || 'Brasília',
-              neighborhood: p.neighborhood || '',
-              streetAddress: p.street_address || '',
-              isProEnabled: Boolean(p.is_pro_enabled),
-              isVerified: Boolean(p.is_verified),
-              isActive: p.is_active !== false,
-              ratingAvg: Number(p.rating_avg || 5.0),
-              completedJobsCount: Number(p.completed_jobs_count || 0),
-              categories: p.categories || [],
-              bio: p.bio || '',
-              catalog: p.catalog || [],
-            }));
-            // Quando conectado ao Supabase, exibe apenas contas reais/ativas do banco
+            const mappedProfiles = profRes.data
+              .filter((p) => p.is_active !== false)
+              .map((p) => ({
+                id: p.id,
+                fullName: p.full_name,
+                cpf: p.cpf,
+                phone: p.phone,
+                email: p.email,
+                city: p.city || 'Brasília',
+                neighborhood: p.neighborhood || '',
+                streetAddress: p.street_address || '',
+                isProEnabled: Boolean(p.is_pro_enabled),
+                isVerified: Boolean(p.is_verified),
+                isActive: p.is_active !== false,
+                ratingAvg: Number(p.rating_avg || 5.0),
+                completedJobsCount: Number(p.completed_jobs_count || 0),
+                categories: p.categories || [],
+                bio: p.bio || '',
+                catalog: p.catalog || [],
+              }));
+            // Quando conectado ao Supabase, exibe SOMENTE contas reais/ativas do banco (nunca exemplos)
             setProfilesList(mappedProfiles);
           }
 
@@ -1113,16 +1115,24 @@ export default function App() {
   async function handleCancelRequest(requestId, cancelReason) {
     const archivedAt = Date.now();
     if (supabase) {
-      const { error } = await supabase
-        .from('service_requests')
-        .update({
-          status: 'cancelled',
-          dispute_reason: `Cancelado pelo cliente: ${cancelReason}`,
-        })
-        .eq('id', requestId);
+      try {
+        // Primeiro tenta atualizar status + motivo; se a coluna dispute_reason não existir, atualiza apenas status
+        const { error } = await supabase
+          .from('service_requests')
+          .update({
+            status: 'cancelled',
+            dispute_reason: `Cancelado pelo cliente: ${cancelReason}`,
+          })
+          .eq('id', requestId);
 
-      if (error) {
-        console.error('Erro ao cancelar oferta no Supabase:', error);
+        if (error) {
+          await supabase
+            .from('service_requests')
+            .update({ status: 'cancelled' })
+            .eq('id', requestId);
+        }
+      } catch (err) {
+        console.error('Erro ao cancelar oferta no Supabase:', err);
       }
     }
 
@@ -3352,6 +3362,93 @@ function RequestDetailScreen({
           </button>
         </form>
       </div>
+
+      {/* Modal de Confirmação para Remover Oferta */}
+      {showCancelModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
+          <div className="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-red-700">
+                <Trash2 className="w-5 h-5" />
+                <h3 className="text-base font-extrabold">Remover oferta de serviço</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(false)}
+                className="p-1.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600">
+              Por que você está removendo esta oferta? Ela irá para o{' '}
+              <strong>Histórico (24h)</strong>.
+            </p>
+
+            <div className="space-y-2">
+              {[
+                'Já resolvi o problema',
+                'Contratei por fora do aplicativo',
+                'Os orçamentos ficaram acima do esperado',
+                'Outro motivo',
+              ].map((opt) => (
+                <label
+                  key={opt}
+                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                    cancelReasonOption === opt
+                      ? 'border-red-500 bg-red-50 text-red-900'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="cancelReason"
+                    checked={cancelReasonOption === opt}
+                    onChange={() => setCancelReasonOption(opt)}
+                    className="accent-red-600"
+                  />
+                  <span>{opt}</span>
+                </label>
+              ))}
+            </div>
+
+            {cancelReasonOption === 'Outro motivo' && (
+              <input
+                type="text"
+                value={cancelReasonCustom}
+                onChange={(e) => setCancelReasonCustom(e.target.value)}
+                placeholder="Descreva rapidamente o motivo..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+              />
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(false)}
+                className="py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const finalReason =
+                    cancelReasonOption === 'Outro motivo' && cancelReasonCustom.trim()
+                      ? cancelReasonCustom.trim()
+                      : cancelReasonOption;
+                  onCancelRequest(finalReason);
+                  setShowCancelModal(false);
+                }}
+                className="py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Confirmar remoção
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
