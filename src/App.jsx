@@ -331,6 +331,27 @@ const PLATFORM_FEE_PERCENT = 5;
 const PIX_GATEWAY_FEE_PERCENT = 0.99;
 const CARD_GATEWAY_FEE_PERCENT = 4.99;
 
+// Assistente de IA (Gemini API) para melhorar textos de ofertas e perfis profissionais
+async function generateAIHelperText(promptText, fallbackText) {
+  try {
+    const apiKey = '';
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+    const response = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: promptText }] }],
+      }),
+    });
+    if (!response.ok) return fallbackText;
+    const result = await response.json();
+    const generated = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+    return generated ? generated.trim() : fallbackText;
+  } catch {
+    return fallbackText;
+  }
+}
+
 function formatBRL(cents) {
   return (cents / 100).toLocaleString('pt-BR', {
     style: 'currency',
@@ -567,7 +588,8 @@ export default function App() {
                 neighborhood: '',
                 streetAddress: '',
                 isProEnabled: false,
-                isVerified: true,
+                isVerified: false,
+                idDocPhoto: null,
                 ratingAvg: 5.0,
                 completedJobsCount: 0,
                 categories: [],
@@ -584,7 +606,7 @@ export default function App() {
                 city: 'Brasília',
                 neighborhood: '',
                 is_pro_enabled: false,
-                is_verified: true,
+                is_verified: false,
                 bio: 'Conta conectada via Google.',
               });
 
@@ -1418,16 +1440,38 @@ export default function App() {
     if (supabase) {
       const dbUpdate = {};
       if (updatedFields.fullName !== undefined) dbUpdate.full_name = updatedFields.fullName;
+      if (updatedFields.cpf !== undefined) dbUpdate.cpf = updatedFields.cpf;
+      if (updatedFields.phone !== undefined) dbUpdate.phone = updatedFields.phone;
+      if (updatedFields.cep !== undefined) dbUpdate.cep = updatedFields.cep;
       if (updatedFields.city !== undefined) dbUpdate.city = updatedFields.city;
       if (updatedFields.neighborhood !== undefined)
         dbUpdate.neighborhood = updatedFields.neighborhood;
+      if (updatedFields.streetAddress !== undefined)
+        dbUpdate.street_address = updatedFields.streetAddress;
       if (updatedFields.bio !== undefined) dbUpdate.bio = updatedFields.bio;
       if (updatedFields.isProEnabled !== undefined)
         dbUpdate.is_pro_enabled = updatedFields.isProEnabled;
+      if (updatedFields.isVerified !== undefined)
+        dbUpdate.is_verified = updatedFields.isVerified;
       if (updatedFields.categories !== undefined) dbUpdate.categories = updatedFields.categories;
       if (updatedFields.catalog !== undefined) dbUpdate.catalog = updatedFields.catalog;
 
-      await supabase.from('profiles').update(dbUpdate).eq('id', currentUser.id);
+      const { error } = await supabase.from('profiles').update(dbUpdate).eq('id', currentUser.id);
+      if (error) {
+        // Caso alguma coluna opcional ainda não exista, salva o básico sem travar
+        await supabase
+          .from('profiles')
+          .update({
+            full_name: updatedFields.fullName ?? currentUser.fullName,
+            city: updatedFields.city ?? currentUser.city,
+            neighborhood: updatedFields.neighborhood ?? currentUser.neighborhood,
+            bio: updatedFields.bio ?? currentUser.bio,
+            is_pro_enabled: updatedFields.isProEnabled ?? currentUser.isProEnabled,
+            categories: updatedFields.categories ?? currentUser.categories,
+            catalog: updatedFields.catalog ?? currentUser.catalog,
+          })
+          .eq('id', currentUser.id);
+      }
     }
 
     setProfilesList((prev) =>
@@ -2114,12 +2158,24 @@ function NewRequestScreen({ currentUser, onBack, onSubmit }) {
   const [neighborhood, setNeighborhood] = useState(currentUser.neighborhood || '');
   const [selectedIllustrations, setSelectedIllustrations] = useState([]);
   const [photos, setPhotos] = useState([]);
+  const [isAiLoading, setIsAiLoading] = useState(false);
   const fileInputRef = useRef(null);
 
-  function toggleIllustration(id) {
-    setSelectedIllustrations((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  async function handleImproveWithAI() {
+    if (!title.trim() && !description.trim()) return;
+    setIsAiLoading(true);
+    const catName = getCategoryMeta(category).name;
+    const prompt = `Você é um assistente do aplicativo Mão na Massa (serviços residenciais no Brasil).
+Melhore a descrição abaixo para que profissionais entendam exatamente o problema e enviem orçamentos precisos.
+Categoria: ${catName}
+Título informado: ${title || 'Não informado'}
+Detalhes informados: ${description || 'Não informado'}
+Responda apenas com a descrição melhorada, clara, objetiva e em português do Brasil (máximo 3 frases).`;
+
+    const fallback = `${title ? title + '. ' : ''}${description ? description + ' ' : ''}Serviço na categoria ${catName}. Por favor, informar no orçamento o valor da mão de obra, se inclui material e disponibilidade de horário.`;
+    const improved = await generateAIHelperText(prompt, fallback);
+    setDescription(improved);
+    setIsAiLoading(false);
   }
 
   function handlePhotoUpload(e) {
@@ -2209,9 +2265,20 @@ function NewRequestScreen({ currentUser, onBack, onSubmit }) {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Detalhes do serviço
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold text-slate-700">
+                Detalhes do serviço
+              </label>
+              <button
+                type="button"
+                disabled={isAiLoading || (!title.trim() && !description.trim())}
+                onClick={handleImproveWithAI}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-100 hover:bg-purple-200 disabled:opacity-50 text-purple-800 text-[10px] font-extrabold transition cursor-pointer"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>{isAiLoading ? 'Melhorando...' : 'Melhorar com IA'}</span>
+              </button>
+            </div>
             <textarea
               rows={3}
               required
@@ -3932,103 +3999,69 @@ function ProfileScreen({
   onLogout,
 }) {
   const [fullName, setFullName] = useState(user.fullName || '');
+  const [cpf, setCpf] = useState(user.cpf === 'Pendente' ? '' : user.cpf || '');
+  const [phone, setPhone] = useState(user.phone || '');
+  const [cep, setCep] = useState(user.cep || '');
   const [city, setCity] = useState(user.city || '');
   const [neighborhood, setNeighborhood] = useState(user.neighborhood || '');
+  const [streetAddress, setStreetAddress] = useState(user.streetAddress || '');
   const [bio, setBio] = useState(user.bio || '');
   const [isProEnabled, setIsProEnabled] = useState(Boolean(user.isProEnabled));
   const [categories, setCategories] = useState(user.categories || []);
   const [catalog, setCatalog] = useState(user.catalog || []);
+  const [idDocPhoto, setIdDocPhoto] = useState(user.idDocPhoto || null);
+  const [isAiBioLoading, setIsAiBioLoading] = useState(false);
 
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemPrice, setNewItemPrice] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [pwdFeedback, setPwdFeedback] = useState('');
+  const docInputRef = useRef(null);
+
+  const needsGoogleCompletion =
+    !user.cpf || user.cpf === 'Pendente' || !user.phone || !user.neighborhood;
 
   useEffect(() => {
     setFullName(user.fullName || '');
+    setCpf(user.cpf === 'Pendente' ? '' : user.cpf || '');
+    setPhone(user.phone || '');
+    setCep(user.cep || '');
     setCity(user.city || '');
     setNeighborhood(user.neighborhood || '');
+    setStreetAddress(user.streetAddress || '');
     setBio(user.bio || '');
     setIsProEnabled(Boolean(user.isProEnabled));
     setCategories(user.categories || []);
     setCatalog(user.catalog || []);
+    setIdDocPhoto(user.idDocPhoto || null);
   }, [user]);
 
-  if (isGuestPreview) {
-    return (
-      <div className="space-y-4">
-        <div className="bg-gradient-to-br from-blue-700 via-blue-600 to-emerald-600 text-white rounded-3xl p-6 shadow-md text-center space-y-3">
-          <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 mx-auto flex items-center justify-center overflow-hidden shadow-sm">
-            <img
-              src="/icon-192.png"
-              alt="Mão na Massa"
-              className="w-full h-full object-cover"
-            />
-          </div>
-          <h2 className="text-lg font-black leading-tight">
-            Contrate ou trabalhe com segurança no Mão na Massa
-          </h2>
-          <p className="text-xs text-blue-50 leading-relaxed">
-            Um único cadastro gratuito conecta você aos melhores profissionais da sua região com{' '}
-            <strong>pagamento protegido</strong> e taxa fixa de apenas{' '}
-            <strong>{platformFeePercent}%</strong>.
-          </p>
-          <div className="pt-2 space-y-2.5">
-            <button
-              type="button"
-              onClick={onOpenRegister}
-              className="w-full py-3.5 rounded-2xl bg-white text-blue-700 hover:bg-blue-50 text-xs font-black shadow-sm flex items-center justify-center gap-2 cursor-pointer transition"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>Criar meu cadastro grátis</span>
-            </button>
-          </div>
-        </div>
+  async function handleGenerateProBioWithAI() {
+    setIsAiBioLoading(true);
+    const catNames = categories.map((c) => getCategoryMeta(c).name).join(', ') || 'Reparos Gerais';
+    const prompt = `Escreva uma apresentação profissional curta, confiável e vendedora (máximo 2 frases) em português do Brasil para o perfil de um prestador de serviços no app Mão na Massa.
+Nome: ${fullName || 'Profissional'}
+Cidade/Bairro: ${neighborhood || city || 'Brasília'}
+Áreas de atuação: ${catNames}
+Responda apenas com a apresentação.`;
 
-        <div className="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-3">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-            Por que criar sua conta agora?
-          </h3>
+    const fallback = `Profissional dedicado em ${catNames}, atendendo ${neighborhood || city || 'sua região'} com pontualidade, capricho e preço justo. Solicite seu orçamento sem compromisso!`;
+    const generated = await generateAIHelperText(prompt, fallback);
+    setBio(generated);
+    setIsAiBioLoading(false);
+  }
 
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-extrabold text-slate-900">Pagamento 100% Protegido</p>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                O valor só é liberado ao profissional depois que você confirmar que o serviço ficou pronto.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-extrabold text-slate-900">Orçamentos Grátis e Sem Mensalidade</p>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                Profissionais não pagam nada para enviar propostas. Apenas {platformFeePercent}% fixa ao concluir o serviço.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-              <BadgeCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-extrabold text-slate-900">Perfis Verificados e Chat com GPS</p>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                Combine horário, envie fotos do problema e compartilhe a localização com total privacidade.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+  function handleDocUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setIdDocPhoto(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   }
 
   function toggleCategory(catId) {
@@ -4053,10 +4086,16 @@ function ProfileScreen({
     e.preventDefault();
     onUpdateProfile({
       fullName,
+      cpf: cpf.trim() || 'Pendente',
+      phone: phone.trim(),
+      cep: cep.trim(),
       city,
       neighborhood,
+      streetAddress: streetAddress.trim(),
       bio,
       isProEnabled,
+      isVerified: Boolean(idDocPhoto || (cpf.trim() && cpf.trim() !== 'Pendente')),
+      idDocPhoto,
       categories,
       catalog,
     });
@@ -4076,21 +4115,38 @@ function ProfileScreen({
           <div>
             <div className="flex items-center gap-1">
               <h2 className="text-sm font-extrabold text-slate-900">{user.fullName}</h2>
-              <BadgeCheck className="w-4 h-4 text-blue-600" />
+              {user.isVerified && <BadgeCheck className="w-4 h-4 text-blue-600" />}
             </div>
-            <p className="text-[11px] text-slate-500">CPF: {user.cpf} • {user.phone}</p>
-            <span className="inline-block mt-1 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
-              ✓ Identidade verificada
+            <p className="text-[11px] text-slate-500">
+              CPF: {user.cpf || 'Pendente'} {user.phone ? `• ${user.phone}` : ''}
+            </p>
+            <span
+              className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                user.isVerified
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-amber-50 text-amber-700 border-amber-200'
+              }`}
+            >
+              {user.isVerified ? '✓ Identidade verificada' : '⚠ Complete seus dados e envie RG/CNH'}
             </span>
           </div>
         </div>
       </div>
 
+      {needsGoogleCompletion && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900">
+          <p className="font-extrabold">Complete seu cadastro (Login com Google)</p>
+          <p className="text-[11px] text-amber-800 mt-0.5">
+            Preencha seu CPF, WhatsApp, endereço e anexe uma foto do seu <strong>RG ou CNH</strong> para liberar a verificação do perfil.
+          </p>
+        </div>
+      )}
+
       <form
         onSubmit={handleSaveAll}
         className="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-3.5"
       >
-        <h3 className="text-sm font-extrabold text-slate-900">Meus dados e atuação</h3>
+        <h3 className="text-sm font-extrabold text-slate-900">Meus dados e verificação</h3>
 
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1">Nome completo</label>
@@ -4104,6 +4160,39 @@ function ProfileScreen({
 
         <div className="grid grid-cols-2 gap-2">
           <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">CPF</label>
+            <input
+              type="text"
+              value={cpf}
+              onChange={(e) => setCpf(e.target.value)}
+              placeholder="000.000.000-00"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Celular / WhatsApp</label>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="(61) 99999-0000"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">CEP</label>
+            <input
+              type="text"
+              value={cep}
+              onChange={(e) => setCep(e.target.value)}
+              placeholder="70000-000"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+            />
+          </div>
+          <div className="col-span-2">
             <label className="block text-xs font-bold text-slate-700 mb-1">Cidade</label>
             <input
               type="text"
@@ -4112,6 +4201,9 @@ function ProfileScreen({
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
             />
           </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Bairro</label>
             <input
@@ -4121,6 +4213,50 @@ function ProfileScreen({
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
             />
           </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Endereço completo</label>
+            <input
+              type="text"
+              value={streetAddress}
+              onChange={(e) => setStreetAddress(e.target.value)}
+              placeholder="Quadra, bloco, nº"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+            />
+          </div>
+        </div>
+
+        {/* Envio de Documento (RG ou CNH) */}
+        <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-3 space-y-2">
+          <p className="text-xs font-extrabold text-blue-950 flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-blue-600" />
+            <span>Documento de Identidade (RG ou CNH)</span>
+          </p>
+          <p className="text-[11px] text-blue-800">
+            Envie uma foto nítida do seu RG ou CNH para validar sua conta com segurança.
+          </p>
+          <input
+            ref={docInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleDocUpload}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => docInputRef.current?.click()}
+            className="w-full py-2.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-300 text-blue-700 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Camera className="w-4 h-4" />
+            <span>{idDocPhoto ? 'Trocar foto do RG / CNH' : 'Anexar foto do RG ou CNH'}</span>
+          </button>
+          {idDocPhoto && (
+            <div className="relative rounded-xl overflow-hidden border border-blue-200 h-28 bg-white">
+              <img src={idDocPhoto} alt="Documento" className="w-full h-full object-contain" />
+              <span className="absolute bottom-1.5 right-1.5 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                ✓ Anexado
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 space-y-3">
@@ -4164,9 +4300,20 @@ function ProfileScreen({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-emerald-950 mb-1">
-                  Apresentação profissional
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-bold text-emerald-950">
+                    Apresentação profissional
+                  </label>
+                  <button
+                    type="button"
+                    disabled={isAiBioLoading}
+                    onClick={handleGenerateProBioWithAI}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 hover:bg-purple-200 disabled:opacity-50 text-purple-800 text-[10px] font-extrabold cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>{isAiBioLoading ? 'Gerando...' : 'Gerar com IA'}</span>
+                  </button>
+                </div>
                 <textarea
                   rows={2}
                   value={bio}
