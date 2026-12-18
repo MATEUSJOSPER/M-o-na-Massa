@@ -935,9 +935,10 @@ export default function App() {
             catalog: profData.catalog || [],
           };
           setProfilesList((prev) => [
-          loadedProfile,
-          ...prev.filter((p) => p.id !== loadedProfile.id),
-        ]);
+            loadedProfile,
+            ...prev.filter((p) => p.id !== loadedProfile.id),
+          ]);
+        }
         setCurrentUserId(authUser.id);
         setIsGuestPreview(false);
         setShowAuthModal(false);
@@ -1122,18 +1123,6 @@ export default function App() {
     );
     setScreen('my-orders');
     showToast('Oferta removida e movida para o Histórico (expira em 24h).');
-  }
-    }
-
-    setRequests((prev) =>
-      prev.map((r) =>
-        r.id === requestId
-          ? { ...r, status: 'cancelled', disputeReason: `Cancelado pelo cliente: ${cancelReason}` }
-          : r
-      )
-    );
-    setScreen('my-orders');
-    showToast('Oferta de serviço removida com sucesso.');
   }
 
   async function handleSendQuote(requestId, priceCents, proposedSchedule, message) {
