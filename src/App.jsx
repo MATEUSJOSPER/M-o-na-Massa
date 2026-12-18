@@ -1831,6 +1831,618 @@ function NavButton({ active, icon: Icon, label, onClick }) {
 }
 
 // ============================================================================
+// TELA INICIAL (DUAL: CONTRATAR OU PRESTAR SERVIÇO)
+// ============================================================================
+function HomeScreen({
+  isGuestPreview,
+  professionals,
+  openRequests,
+  categoryFilter,
+  setCategoryFilter,
+  searchQuery,
+  setSearchQuery,
+  profilesMap,
+  onOpenNewRequest,
+  onOpenProMode,
+  onOpenRegister,
+  onSelectPro,
+  onSelectRequest,
+}) {
+  return (
+    <div className="space-y-5">
+      {isGuestPreview && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-extrabold text-amber-900">
+              Cadastro único com verificação
+            </p>
+            <p className="text-[11px] text-amber-800 mt-0.5 leading-snug">
+              Crie sua conta uma única vez para contratar serviços ou trabalhar como profissional.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenRegister}
+            className="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shrink-0 cursor-pointer"
+          >
+            Cadastrar
+          </button>
+        </div>
+      )}
+
+      {/* Dois Caminhos Principais */}
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={onOpenNewRequest}
+          className="bg-blue-600 hover:bg-blue-700 text-white p-4 rounded-2xl shadow-sm text-left transition flex flex-col justify-between min-h-[124px] cursor-pointer"
+        >
+          <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
+            <Plus className="w-5 h-5" />
+          </div>
+          <div className="mt-3">
+            <p className="font-extrabold text-sm leading-tight">Preciso de um serviço</p>
+            <p className="text-[11px] text-blue-100 mt-1">
+              Publique grátis e receba orçamentos
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenProMode}
+          className="bg-emerald-600 hover:bg-emerald-700 text-white p-4 rounded-2xl shadow-sm text-left transition flex flex-col justify-between min-h-[124px] cursor-pointer"
+        >
+          <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
+            <Wrench className="w-5 h-5" />
+          </div>
+          <div className="mt-3">
+            <p className="font-extrabold text-sm leading-tight">Quero prestar serviço</p>
+            <p className="text-[11px] text-emerald-100 mt-1">
+              Envie orçamentos • Taxa 5% fixa
+            </p>
+          </div>
+        </button>
+      </div>
+
+      {/* Busca e Filtro de Categorias */}
+      <div className="space-y-2.5">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar eletricista, torneira, guarda-roupa..."
+            className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500"
+          />
+        </div>
+
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => setCategoryFilter('all')}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 border transition cursor-pointer ${
+              categoryFilter === 'all'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-600 border-slate-200'
+            }`}
+          >
+            Todos
+          </button>
+          {CATEGORIES.map((cat) => {
+            const Icon = cat.icon;
+            const active = categoryFilter === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategoryFilter(active ? 'all' : cat.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 border flex items-center gap-1.5 transition cursor-pointer ${
+                  active
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-slate-700 border-slate-200'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {cat.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Vitrine de Profissionais Verificados */}
+      <section>
+        <div className="flex items-center justify-between mb-2.5">
+          <h2 className="text-sm font-extrabold text-slate-800">
+            Profissionais na sua região
+          </h2>
+          <span className="text-[11px] text-slate-500 font-medium">
+            {professionals.length} disponíveis
+          </span>
+        </div>
+
+        <div className="space-y-3">
+          {professionals.length === 0 ? (
+            <div className="bg-white rounded-2xl p-5 text-center border border-slate-200">
+              <p className="text-xs font-bold text-slate-700">
+                Nenhum profissional ativo encontrado neste filtro.
+              </p>
+            </div>
+          ) : (
+            professionals.map((pro) => (
+              <div
+                key={pro.id}
+                onClick={() => onSelectPro(pro.id)}
+                className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs hover:border-blue-300 transition cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-blue-100 text-blue-700 font-extrabold flex items-center justify-center text-sm shrink-0">
+                      {pro.fullName
+                        .split(' ')
+                        .slice(0, 2)
+                        .map((n) => n[0])
+                        .join('')}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1">
+                        <h3 className="font-bold text-sm text-slate-900">{pro.fullName}</h3>
+                        {pro.isVerified && <BadgeCheck className="w-4 h-4 text-blue-600 shrink-0" />}
+                      </div>
+                      <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                        <MapPin className="w-3 h-3 text-slate-400" />
+                        {pro.neighborhood || 'Região atendida'}, {pro.city}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <div className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full text-xs font-bold">
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                      {pro.ratingAvg.toFixed(1)}
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      {pro.completedJobsCount} serviços
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 mt-2.5 line-clamp-2">{pro.bio}</p>
+
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {pro.categories.map((catId) => {
+                    const meta = getCategoryMeta(catId);
+                    return (
+                      <span
+                        key={catId}
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${meta.color}`}
+                      >
+                        {meta.name}
+                      </span>
+                    );
+                  })}
+                </div>
+
+                {pro.catalog && pro.catalog.length > 0 && (
+                  <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="text-slate-500 truncate max-w-[65%]">
+                      Ex: {pro.catalog[0].title}
+                    </span>
+                    <span className="font-extrabold text-emerald-700">
+                      {formatBRL(pro.catalog[0].priceCents)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
+      {/* Ofertas de Serviços Abertas na Região */}
+      <section>
+        <div className="flex items-center justify-between mb-2.5">
+          <h2 className="text-sm font-extrabold text-slate-800">
+            Ofertas abertas para orçamento
+          </h2>
+          <button
+            type="button"
+            onClick={onOpenProMode}
+            className="text-xs font-bold text-blue-600 hover:underline cursor-pointer"
+          >
+            Ver mural completo
+          </button>
+        </div>
+
+        <div className="space-y-2.5">
+          {openRequests.map((req) => {
+            const meta = getCategoryMeta(req.category);
+            const client = profilesMap[req.clientId];
+            return (
+              <div
+                key={req.id}
+                onClick={() => onSelectRequest(req.id)}
+                className="bg-white p-3.5 rounded-2xl border border-slate-200 hover:border-emerald-400 transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${meta.color}`}>
+                    {meta.name}
+                  </span>
+                  <span className="text-[11px] text-slate-400">{req.createdAt}</span>
+                </div>
+                <h3 className="font-bold text-sm text-slate-900 mt-1.5">{req.title}</h3>
+                <p className="text-xs text-slate-600 mt-1 line-clamp-2">{req.description}</p>
+                <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                  <span className="flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-blue-500" />
+                    {req.neighborhood}
+                  </span>
+                  <span className="font-semibold text-blue-600 flex items-center gap-0.5">
+                    Orçar para {client?.fullName?.split(' ')[0] || 'Cliente'}
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ============================================================================
+// TELA DE CRIAÇÃO DE OFERTA DE SERVIÇO
+// ============================================================================
+function NewRequestScreen({ currentUser, onBack, onSubmit }) {
+  const [category, setCategory] = useState('hidraulica');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [city, setCity] = useState(currentUser.city || 'Brasília');
+  const [neighborhood, setNeighborhood] = useState(currentUser.neighborhood || '');
+  const [selectedIllustrations, setSelectedIllustrations] = useState([]);
+  const [photos, setPhotos] = useState([]);
+  const fileInputRef = useRef(null);
+
+  function toggleIllustration(id) {
+    setSelectedIllustrations((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function handlePhotoUpload(e) {
+    const files = Array.from(e.target.files || []);
+    files.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setPhotos((prev) => [...prev, reader.result]);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function handleFormSubmit(e) {
+    e.preventDefault();
+    if (!title.trim() || !description.trim() || !neighborhood.trim()) return;
+    onSubmit({
+      category,
+      title: title.trim(),
+      description: description.trim(),
+      city: city.trim(),
+      neighborhood: neighborhood.trim(),
+      photos,
+      illustrationIds: selectedIllustrations,
+    });
+  }
+
+  return (
+    <div className="space-y-4">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+      >
+        <ChevronLeft className="w-4 h-4" />
+        Voltar
+      </button>
+
+      <div className="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs">
+        <h2 className="text-base font-extrabold text-slate-900">Publicar oferta de serviço</h2>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Descreva o que precisa e anexe fotos ou ilustrações para receber orçamentos precisos.
+        </p>
+
+        <form onSubmit={handleFormSubmit} className="mt-4 space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              Categoria do serviço
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {CATEGORIES.map((cat) => {
+                const Icon = cat.icon;
+                const active = category === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategory(cat.id)}
+                    className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                      active
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{cat.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Título resumido do problema
+            </label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Ex: Troca de chuveiro ou vazamento na pia"
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-blue-600"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Detalhes do serviço
+            </label>
+            <textarea
+              rows={3}
+              required
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Explique o que precisa ser feito, se já possui peças/materiais e melhor horário..."
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-blue-600"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Cidade</label>
+              <input
+                type="text"
+                required
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-blue-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Bairro / Quadra
+              </label>
+              <input
+                type="text"
+                required
+                value={neighborhood}
+                onChange={(e) => setNeighborhood(e.target.value)}
+                placeholder="Ex: Asa Norte - SQN 208"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-blue-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              Fotos reais do local ou problema
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handlePhotoUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full py-3 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/60 hover:bg-blue-50 text-blue-700 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Camera className="w-4 h-4" />
+              Tirar foto ou anexar da galeria
+            </button>
+
+            {photos.length > 0 && (
+              <div className="grid grid-cols-3 gap-2 mt-2.5">
+                {photos.map((src, idx) => (
+                  <div key={idx} className="relative rounded-xl overflow-hidden border border-slate-200 h-20">
+                    <img src={src} alt="Anexo" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                      className="absolute top-1 right-1 bg-slate-900/75 text-white rounded-full p-0.5 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Ou marque uma ilustração parecida com o serviço:
+            </label>
+            <div className="grid grid-cols-2 gap-2 mt-1.5">
+              {PROBLEM_ILLUSTRATIONS.map((ill) => {
+                const selected = selectedIllustrations.includes(ill.id);
+                return (
+                  <button
+                    key={ill.id}
+                    type="button"
+                    onClick={() => toggleIllustration(ill.id)}
+                    className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+                      selected
+                        ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-200'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    {ill.svg}
+                    <p className="text-[11px] font-semibold text-slate-800 mt-1.5 leading-tight">
+                      {ill.label}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-md transition cursor-pointer"
+          >
+            Publicar oferta gratuitamente
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MURAL DO PROFISSIONAL
+// ============================================================================
+function ProBoardScreen({
+  currentUser,
+  openRequests,
+  quotes,
+  profilesMap,
+  onBack,
+  onEnablePro,
+  onSelectRequest,
+}) {
+  return (
+    <div className="space-y-4">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+      >
+        <ChevronLeft className="w-4 h-4" />
+        Voltar
+      </button>
+
+      <div className="bg-emerald-900 text-white rounded-3xl p-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div>
+            <span className="text-[10px] uppercase tracking-wider font-extrabold bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded-full">
+              Modo Profissional
+            </span>
+            <h2 className="text-base font-extrabold mt-1.5">Ofertas perto de você</h2>
+          </div>
+          <div className="text-right">
+            <p className="text-[10px] text-emerald-200">Taxa da plataforma</p>
+            <p className="text-lg font-black text-emerald-300">{PLATFORM_FEE_PERCENT}% fixa</p>
+          </div>
+        </div>
+        <p className="text-xs text-emerald-100 mt-1.5">
+          Você não paga nada para enviar orçamentos. Os {PLATFORM_FEE_PERCENT}% só são descontados quando você conclui o serviço.
+        </p>
+
+        {!currentUser.isProEnabled && (
+          <button
+            type="button"
+            onClick={onEnablePro}
+            className="mt-3 w-full py-2.5 rounded-xl bg-white text-emerald-900 font-extrabold text-xs cursor-pointer"
+          >
+            Ativar minhas áreas de atuação no Perfil
+          </button>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        {openRequests.length === 0 ? (
+          <div className="bg-white rounded-2xl p-6 text-center border border-slate-200">
+            <p className="text-sm font-bold text-slate-700">Nenhuma oferta aberta neste filtro</p>
+            <p className="text-xs text-slate-500 mt-1">
+              Tente limpar o filtro de cidade ou categoria na tela inicial.
+            </p>
+          </div>
+        ) : (
+          openRequests.map((req) => {
+            const meta = getCategoryMeta(req.category);
+            const alreadyQuoted = quotes.some(
+              (q) => q.requestId === req.id && q.proId === currentUser.id
+            );
+            const client = profilesMap[req.clientId];
+
+            return (
+              <div
+                key={req.id}
+                onClick={() => onSelectRequest(req.id)}
+                className="bg-white p-4 rounded-2xl border border-slate-200 hover:border-emerald-500 transition cursor-pointer space-y-2.5"
+              >
+                <div className="flex items-center justify-between">
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${meta.color}`}>
+                    {meta.name}
+                  </span>
+                  {alreadyQuoted ? (
+                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                      ✓ Orçamento enviado
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-slate-400">{req.createdAt}</span>
+                  )}
+                </div>
+
+                <h3 className="font-extrabold text-sm text-slate-900">{req.title}</h3>
+                <p className="text-xs text-slate-600">{req.description}</p>
+
+                {req.illustrationIds?.length > 0 && (
+                  <div className="flex gap-2 overflow-x-auto pt-1">
+                    {req.illustrationIds.map((illId) => {
+                      const ill = PROBLEM_ILLUSTRATIONS.find((i) => i.id === illId);
+                      if (!ill) return null;
+                      return (
+                        <div key={ill.id} className="w-28 shrink-0 border border-slate-200 rounded-xl p-1.5 bg-slate-50">
+                          {ill.svg}
+                          <p className="text-[10px] font-semibold text-slate-700 mt-1 truncate">
+                            {ill.label}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <span className="text-slate-500 flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                    {req.neighborhood} ({client?.fullName?.split(' ')[0] || 'Cliente'})
+                  </span>
+                  <span className="font-extrabold text-emerald-700 flex items-center gap-1">
+                    Enviar proposta
+                    <ChevronRight className="w-4 h-4" />
+                  </span>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
 // DETALHE DO PROFISSIONAL (PERFIL COMPLETO, AVALIAÇÕES E ORÇAMENTO DIRETO)
 // ============================================================================
 function ProDetailScreen({ pro, proReviews = [], profilesMap = {}, onBack, onRequestDirectQuote }) {
@@ -2739,91 +3351,6 @@ function RequestDetailScreen({
             <Send className="w-4 h-4" />
           </button>
         </form>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// DETALHE DO PROFISSIONAL
-// ============================================================================
-function ProDetailScreen({ pro, onBack, onRequestFromPro }) {
-  if (!pro) return null;
-
-  return (
-    <div className="space-y-4">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
-      >
-        <ChevronLeft className="w-4 h-4" />
-        Voltar
-      </button>
-
-      <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-14 h-14 rounded-2xl bg-blue-600 text-white font-black text-lg flex items-center justify-center">
-            {pro.fullName
-              .split(' ')
-              .slice(0, 2)
-              .map((n) => n[0])
-              .join('')}
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-base font-extrabold text-slate-900">{pro.fullName}</h2>
-              <BadgeCheck className="w-4 h-4 text-blue-600" />
-            </div>
-            <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-              <MapPin className="w-3.5 h-3.5" />
-              {pro.neighborhood}, {pro.city}
-            </p>
-            <div className="flex items-center gap-2 mt-1.5">
-              <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full text-xs font-bold border border-amber-200">
-                <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                {pro.ratingAvg.toFixed(1)}
-              </span>
-              <span className="text-[11px] text-slate-500">
-                {pro.completedJobsCount} serviços concluídos
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <p className="text-xs text-slate-600 leading-relaxed">{pro.bio}</p>
-
-        {pro.catalog?.length > 0 && (
-          <div className="space-y-2">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-              Serviços com preço sugerido
-            </h3>
-            {pro.catalog.map((item) => (
-              <div
-                key={item.id}
-                className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="text-xs font-bold text-slate-900">{item.title}</p>
-                  <p className="text-[10px] text-slate-500 mt-0.5">
-                    Duração média: {item.duration}
-                  </p>
-                </div>
-                <span className="text-sm font-black text-emerald-700 shrink-0">
-                  {formatBRL(item.priceCents)}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={onRequestFromPro}
-          className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
-        >
-          Solicitar orçamento para este serviço
-        </button>
       </div>
     </div>
   );
