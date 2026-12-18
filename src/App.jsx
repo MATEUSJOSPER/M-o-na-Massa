@@ -2152,6 +2152,7 @@ function RequestDetailScreen({
             </button>
           </div>
         )}
+      </div>
 
       {/* Opção de Gorjeta para o Profissional após conclusão */}
       {request.status === 'completed' && acceptedQuote && (
