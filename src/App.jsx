@@ -33,6 +33,9 @@ import {
   LogOut,
   Trash2,
   Bell,
+  Heart,
+  Lock,
+  History,
 } from 'lucide-react';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -392,6 +395,7 @@ export default function App() {
   const [payments, setPayments] = useState(INITIAL_PAYMENTS);
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [reviews, setReviews] = useState([]);
+  const [tips, setTips] = useState([]);
 
   const [selectedRequestId, setSelectedRequestId] = useState(null);
   const [selectedProId, setSelectedProId] = useState(null);
@@ -541,6 +545,53 @@ export default function App() {
           }
 
           if (authUser) {
+            // Se entrou pelo Google (OAuth) e ainda não tem perfil salvo, cria automaticamente com nome e e-mail do Google
+            const alreadyInList = profRes.data?.some((p) => p.id === authUser.id);
+            if (!alreadyInList) {
+              const googleName =
+                authUser.user_metadata?.full_name ||
+                authUser.user_metadata?.name ||
+                authUser.email?.split('@')[0] ||
+                'Usuário';
+              const googleEmail = authUser.email || '';
+
+              const autoProfile = {
+                id: authUser.id,
+                fullName: googleName,
+                cpf: 'Pendente',
+                phone: '',
+                email: googleEmail,
+                city: 'Brasília',
+                neighborhood: '',
+                streetAddress: '',
+                isProEnabled: false,
+                isVerified: true,
+                ratingAvg: 5.0,
+                completedJobsCount: 0,
+                categories: [],
+                bio: 'Conta conectada via Google.',
+                catalog: [],
+              };
+
+              await supabase.from('profiles').upsert({
+                id: authUser.id,
+                full_name: googleName,
+                cpf: 'Pendente',
+                phone: '',
+                email: googleEmail,
+                city: 'Brasília',
+                neighborhood: '',
+                is_pro_enabled: false,
+                is_verified: true,
+                bio: 'Conta conectada via Google.',
+              });
+
+              setProfilesList((prev) => [
+                autoProfile,
+                ...prev.filter((p) => p.id !== authUser.id),
+              ]);
+            }
+
             setCurrentUserId(authUser.id);
             setIsGuestPreview(false);
           }
@@ -887,34 +938,114 @@ export default function App() {
             loadedProfile,
             ...prev.filter((p) => p.id !== loadedProfile.id),
           ]);
-        }
-
-        setCurrentUserId(authUser.id);
-        setIsGuestPreview(false);
-        setShowAuthModal(false);
-        showToast('Login realizado com sucesso!');
-        return;
-      }
+  async function handleGoogleSignIn() {
+    if (!supabase) {
+      showToast('Conecte o Supabase para usar o login com Google.');
+      return;
     }
-
-    const foundLocal = profilesList.find((p) => p.email.toLowerCase() === cleanEmail);
-    if (foundLocal) {
-      setCurrentUserId(foundLocal.id);
-      setIsGuestPreview(false);
-      setShowAuthModal(false);
-      showToast(`Bem-vindo de volta, ${foundLocal.fullName.split(' ')[0]}!`);
-    } else {
-      throw new Error('Conta não encontrada. Toque em "Criar cadastro" para se registrar.');
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin,
+        },
+      });
+      if (error) {
+        showToast('Ative o provedor Google no painel do Supabase (Authentication > Providers).');
+      }
+    } catch (err) {
+      console.error('Erro no login com Google:', err);
+      showToast('Não foi possível conectar com o Google agora.');
     }
   }
 
   async function handleLogoutAccount(openLoginAfter = false) {
+  async function handleForgotPassword(emailToReset) {
+    const cleanEmail = (emailToReset || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      throw new Error('Digite o seu e-mail para receber o link de recuperação.');
+    }
     if (supabase) {
-      try {
-        await supabase.auth.signOut();
-      } catch (err) {
-        console.error('Erro ao encerrar sessão:', err);
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: window.location.origin,
+      });
+      if (error) {
+        throw new Error(error.message || 'Não foi possível enviar o e-mail de recuperação.');
       }
+      showToast('Link de redefinição de senha enviado para o seu e-mail!');
+    } else {
+      showToast('Modo demonstração: enviamos o link de recuperação para ' + cleanEmail);
+    }
+  }
+
+  async function handleChangePassword(newPassword) {
+    if (!newPassword || newPassword.length < 6) {
+      throw new Error('A nova senha deve ter pelo menos 6 caracteres.');
+    }
+    if (supabase) {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        throw new Error(error.message || 'Erro ao atualizar a senha.');
+      }
+    }
+    showToast('Senha alterada com sucesso!');
+  }
+
+  async function handleSendTip(requestId, proId, amountCents, messageText) {
+    const newTip = {
+      id: 'tip-' + Date.now(),
+      requestId,
+      proId,
+      fromUserId: currentUser.id,
+      amountCents,
+      message: messageText || 'Ótimo trabalho!',
+      createdAt: new Date().toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    };
+    setTips((prev) => [newTip, ...prev]);
+
+    const pro = profilesMap[proId];
+    addNotification(
+      'Gorjeta enviada!',
+      `Você enviou ${formatBRL(amountCents)} de gorjeta para ${pro?.fullName || 'o profissional'}.`,
+      requestId
+    );
+    showToast(`Gorjeta de ${formatBRL(amountCents)} enviada! Obrigado por incentivar o profissional.`);
+  }
+
+  async function handleCancelRequest(requestId, cancelReason) {
+    const archivedAt = Date.now();
+    if (supabase) {
+      const { error } = await supabase
+        .from('service_requests')
+        .update({
+          status: 'cancelled',
+          dispute_reason: `Cancelado pelo cliente: ${cancelReason}`,
+        })
+        .eq('id', requestId);
+
+      if (error) {
+        console.error('Erro ao cancelar oferta no Supabase:', error);
+      }
+    }
+
+    setRequests((prev) =>
+      prev.map((r) =>
+        r.id === requestId
+          ? {
+              ...r,
+              status: 'cancelled',
+              archivedAt,
+              disputeReason: `Cancelado pelo cliente: ${cancelReason}`,
+            }
+          : r
+      )
+    );
+    setScreen('my-orders');
+    showToast('Oferta removida e movida para o Histórico (expira em 24h).');
+  }
     }
     setCurrentUserId('client-fernanda');
     setIsGuestPreview(true);
@@ -1150,6 +1281,7 @@ export default function App() {
   async function handleClientConfirmCompletion(requestId, rating, comment) {
     const req = requests.find((r) => r.id === requestId);
     const acceptedQuote = quotes.find((q) => q.id === req?.selectedQuoteId);
+    const archivedAt = Date.now();
 
     if (supabase) {
       await supabase
@@ -1210,7 +1342,7 @@ export default function App() {
 
     setRequests((prev) =>
       prev.map((r) =>
-        r.id === requestId ? { ...r, status: 'disputed', disputeReason: reason } : r
+        r.id === requestId ? { ...r, status: 'completed', archivedAt } : r
       )
     );
     setPayments((prev) =>
@@ -1470,6 +1602,7 @@ export default function App() {
               quotes={quotes.filter((q) => q.requestId === selectedRequestId)}
               payment={payments.find((p) => p.requestId === selectedRequestId)}
               messages={messages.filter((m) => m.requestId === selectedRequestId)}
+              tips={tips.filter((t) => t.requestId === selectedRequestId)}
               profilesMap={profilesMap}
               onBack={() => setScreen('my-orders')}
               onSendQuote={(priceCents, schedule, msg) =>
@@ -1481,6 +1614,9 @@ export default function App() {
               onProMarkFinished={() => handleProMarkFinished(selectedRequestId)}
               onClientConfirmCompletion={(rating, comment) =>
                 handleClientConfirmCompletion(selectedRequestId, rating, comment)
+              }
+              onSendTip={(proId, amountCents, msg) =>
+                requireAuth(() => handleSendTip(selectedRequestId, proId, amountCents, msg))
               }
               onOpenDispute={(reason) => handleOpenDispute(selectedRequestId, reason)}
               onCancelRequest={(reason) => handleCancelRequest(selectedRequestId, reason)}
@@ -1504,6 +1640,7 @@ export default function App() {
               isGuestPreview={isGuestPreview}
               platformFeePercent={PLATFORM_FEE_PERCENT}
               onUpdateProfile={handleUpdateProfile}
+              onChangePassword={handleChangePassword}
               onOpenRegister={() => handleLogoutAccount(true)}
               onLogout={() => handleLogoutAccount(false)}
             />
@@ -1526,6 +1663,8 @@ export default function App() {
             onClose={() => setShowAuthModal(false)}
             onRegister={handleRegisterAccount}
             onLogin={handleLoginAccount}
+            onForgotPassword={handleForgotPassword}
+            onGoogleSignIn={handleGoogleSignIn}
           />
         )}
 
@@ -1659,611 +1798,7 @@ function NavButton({ active, icon: Icon, label, onClick }) {
 }
 
 // ============================================================================
-// TELA INICIAL (DUAL: CONTRATAR OU PRESTAR SERVIÇO)
-// ============================================================================
-function HomeScreen({
-  isGuestPreview,
-  professionals,
-  openRequests,
-  categoryFilter,
-  setCategoryFilter,
-  searchQuery,
-  setSearchQuery,
-  profilesMap,
-  onOpenNewRequest,
-  onOpenProMode,
-  onOpenRegister,
-  onSelectPro,
-  onSelectRequest,
-}) {
-  return (
-    <div className="space-y-5">
-      {isGuestPreview && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-extrabold text-amber-900">
-              Cadastro único com verificação
-            </p>
-            <p className="text-[11px] text-amber-800 mt-0.5 leading-snug">
-              Crie sua conta uma única vez para contratar serviços ou trabalhar como profissional.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenRegister}
-            className="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shrink-0 cursor-pointer"
-          >
-            Cadastrar
-          </button>
-        </div>
-      )}
-
-      {/* Dois Caminhos Principais */}
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={onOpenNewRequest}
-          className="bg-blue-600 hover:bg-blue-700 text-white p-4 rounded-2xl shadow-sm text-left transition flex flex-col justify-between min-h-[124px] cursor-pointer"
-        >
-          <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
-            <Plus className="w-5 h-5" />
-          </div>
-          <div className="mt-3">
-            <p className="font-extrabold text-sm leading-tight">Preciso de um serviço</p>
-            <p className="text-[11px] text-blue-100 mt-1">
-              Publique grátis e receba orçamentos
-            </p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenProMode}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white p-4 rounded-2xl shadow-sm text-left transition flex flex-col justify-between min-h-[124px] cursor-pointer"
-        >
-          <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
-            <Wrench className="w-5 h-5" />
-          </div>
-          <div className="mt-3">
-            <p className="font-extrabold text-sm leading-tight">Quero prestar serviço</p>
-            <p className="text-[11px] text-emerald-100 mt-1">
-              Envie orçamentos • Taxa 5% fixa
-            </p>
-          </div>
-        </button>
-      </div>
-
-      {/* Busca e Filtro de Categorias */}
-      <div className="space-y-2.5">
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar eletricista, torneira, guarda-roupa..."
-            className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500"
-          />
-        </div>
-
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setCategoryFilter('all')}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 border transition cursor-pointer ${
-              categoryFilter === 'all'
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-600 border-slate-200'
-            }`}
-          >
-            Todos
-          </button>
-          {CATEGORIES.map((cat) => {
-            const Icon = cat.icon;
-            const active = categoryFilter === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCategoryFilter(active ? 'all' : cat.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 border flex items-center gap-1.5 transition cursor-pointer ${
-                  active
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-slate-700 border-slate-200'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {cat.name}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Vitrine de Profissionais Verificados */}
-      <section>
-        <div className="flex items-center justify-between mb-2.5">
-          <h2 className="text-sm font-extrabold text-slate-800">
-            Profissionais na sua região
-          </h2>
-          <span className="text-[11px] text-slate-500 font-medium">
-            {professionals.length} disponíveis
-          </span>
-        </div>
-
-        <div className="space-y-3">
-          {professionals.map((pro) => (
-            <div
-              key={pro.id}
-              onClick={() => onSelectPro(pro.id)}
-              className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs hover:border-blue-300 transition cursor-pointer"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-blue-100 text-blue-700 font-extrabold flex items-center justify-center text-sm shrink-0">
-                    {pro.fullName
-                      .split(' ')
-                      .slice(0, 2)
-                      .map((n) => n[0])
-                      .join('')}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1">
-                      <h3 className="font-bold text-sm text-slate-900">{pro.fullName}</h3>
-                      {pro.isVerified && <BadgeCheck className="w-4 h-4 text-blue-600 shrink-0" />}
-                    </div>
-                    <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                      <MapPin className="w-3 h-3 text-slate-400" />
-                      {pro.neighborhood}, {pro.city}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="text-right shrink-0">
-                  <div className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full text-xs font-bold">
-                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                    {pro.ratingAvg.toFixed(1)}
-                  </div>
-                  <p className="text-[10px] text-slate-400 mt-1">
-                    {pro.completedJobsCount} serviços
-                  </p>
-                </div>
-              </div>
-
-              <p className="text-xs text-slate-600 mt-2.5 line-clamp-2">{pro.bio}</p>
-
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {pro.categories.map((catId) => {
-                  const meta = getCategoryMeta(catId);
-                  return (
-                    <span
-                      key={catId}
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${meta.color}`}
-                    >
-                      {meta.name}
-                    </span>
-                  );
-                })}
-              </div>
-
-              {pro.catalog && pro.catalog.length > 0 && (
-                <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="text-slate-500 truncate max-w-[65%]">
-                    Ex: {pro.catalog[0].title}
-                  </span>
-                  <span className="font-extrabold text-emerald-700">
-                    {formatBRL(pro.catalog[0].priceCents)}
-                  </span>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Ofertas de Serviços Abertas na Região */}
-      <section>
-        <div className="flex items-center justify-between mb-2.5">
-          <h2 className="text-sm font-extrabold text-slate-800">
-            Ofertas abertas para orçamento
-          </h2>
-          <button
-            type="button"
-            onClick={onOpenProMode}
-            className="text-xs font-bold text-blue-600 hover:underline cursor-pointer"
-          >
-            Ver mural completo
-          </button>
-        </div>
-
-        <div className="space-y-2.5">
-          {openRequests.map((req) => {
-            const meta = getCategoryMeta(req.category);
-            const client = profilesMap[req.clientId];
-            return (
-              <div
-                key={req.id}
-                onClick={() => onSelectRequest(req.id)}
-                className="bg-white p-3.5 rounded-2xl border border-slate-200 hover:border-emerald-400 transition cursor-pointer"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${meta.color}`}>
-                    {meta.name}
-                  </span>
-                  <span className="text-[11px] text-slate-400">{req.createdAt}</span>
-                </div>
-                <h3 className="font-bold text-sm text-slate-900 mt-1.5">{req.title}</h3>
-                <p className="text-xs text-slate-600 mt-1 line-clamp-2">{req.description}</p>
-                <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-blue-500" />
-                    {req.neighborhood}
-                  </span>
-                  <span className="font-semibold text-blue-600 flex items-center gap-0.5">
-                    Orçar para {client?.fullName.split(' ')[0] || 'Cliente'}
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-// ============================================================================
-// TELA DE CRIAÇÃO DE OFERTA DE SERVIÇO
-// ============================================================================
-function NewRequestScreen({ currentUser, onBack, onSubmit }) {
-  const [category, setCategory] = useState('hidraulica');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [city, setCity] = useState(currentUser.city || 'Brasília');
-  const [neighborhood, setNeighborhood] = useState(currentUser.neighborhood || '');
-  const [selectedIllustrations, setSelectedIllustrations] = useState([]);
-  const [photos, setPhotos] = useState([]);
-  const fileInputRef = useRef(null);
-
-  function toggleIllustration(id) {
-    setSelectedIllustrations((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  }
-
-  function handlePhotoUpload(e) {
-    const files = Array.from(e.target.files || []);
-    files.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setPhotos((prev) => [...prev, reader.result]);
-        }
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-
-  function handleFormSubmit(e) {
-    e.preventDefault();
-    if (!title.trim() || !description.trim() || !neighborhood.trim()) return;
-    onSubmit({
-      category,
-      title: title.trim(),
-      description: description.trim(),
-      city: city.trim(),
-      neighborhood: neighborhood.trim(),
-      photos,
-      illustrationIds: selectedIllustrations,
-    });
-  }
-
-  return (
-    <div className="space-y-4">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
-      >
-        <ChevronLeft className="w-4 h-4" />
-        Voltar
-      </button>
-
-      <div className="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs">
-        <h2 className="text-base font-extrabold text-slate-900">Publicar oferta de serviço</h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Descreva o que precisa e anexe fotos ou ilustrações para receber orçamentos precisos.
-        </p>
-
-        <form onSubmit={handleFormSubmit} className="mt-4 space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Categoria do serviço
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {CATEGORIES.map((cat) => {
-                const Icon = cat.icon;
-                const active = category === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategory(cat.id)}
-                    className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
-                      active
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{cat.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Título resumido do problema
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex: Troca de chuveiro ou vazamento na pia"
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-blue-600"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Detalhes do serviço
-            </label>
-            <textarea
-              rows={3}
-              required
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Explique o que precisa ser feito, se já possui peças/materiais e melhor horário..."
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-blue-600"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Cidade</label>
-              <input
-                type="text"
-                required
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-blue-600"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Bairro / Quadra
-              </label>
-              <input
-                type="text"
-                required
-                value={neighborhood}
-                onChange={(e) => setNeighborhood(e.target.value)}
-                placeholder="Ex: Asa Norte - SQN 208"
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-blue-600"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Fotos reais do local ou problema
-            </label>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handlePhotoUpload}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full py-3 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/60 hover:bg-blue-50 text-blue-700 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Camera className="w-4 h-4" />
-              Tirar foto ou anexar da galeria
-            </button>
-
-            {photos.length > 0 && (
-              <div className="grid grid-cols-3 gap-2 mt-2.5">
-                {photos.map((src, idx) => (
-                  <div key={idx} className="relative rounded-xl overflow-hidden border border-slate-200 h-20">
-                    <img src={src} alt="Anexo" className="w-full h-full object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                      className="absolute top-1 right-1 bg-slate-900/75 text-white rounded-full p-0.5 cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Ou marque uma ilustração parecida com o serviço:
-            </label>
-            <div className="grid grid-cols-2 gap-2 mt-1.5">
-              {PROBLEM_ILLUSTRATIONS.map((ill) => {
-                const selected = selectedIllustrations.includes(ill.id);
-                return (
-                  <button
-                    key={ill.id}
-                    type="button"
-                    onClick={() => toggleIllustration(ill.id)}
-                    className={`p-2 rounded-xl border text-left transition cursor-pointer ${
-                      selected
-                        ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-200'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
-                  >
-                    {ill.svg}
-                    <p className="text-[11px] font-semibold text-slate-800 mt-1.5 leading-tight">
-                      {ill.label}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-md transition cursor-pointer"
-          >
-            Publicar oferta gratuitamente
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// MURAL DO PROFISSIONAL
-// ============================================================================
-function ProBoardScreen({
-  currentUser,
-  openRequests,
-  quotes,
-  profilesMap,
-  onBack,
-  onEnablePro,
-  onSelectRequest,
-}) {
-  return (
-    <div className="space-y-4">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
-      >
-        <ChevronLeft className="w-4 h-4" />
-        Voltar
-      </button>
-
-      <div className="bg-emerald-900 text-white rounded-3xl p-4 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-[10px] uppercase tracking-wider font-extrabold bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded-full">
-              Modo Profissional
-            </span>
-            <h2 className="text-base font-extrabold mt-1.5">Ofertas perto de você</h2>
-          </div>
-          <div className="text-right">
-            <p className="text-[10px] text-emerald-200">Taxa da plataforma</p>
-            <p className="text-lg font-black text-emerald-300">{PLATFORM_FEE_PERCENT}% fixa</p>
-          </div>
-        </div>
-        <p className="text-xs text-emerald-100 mt-1.5">
-          Você não paga nada para enviar orçamentos. Os {PLATFORM_FEE_PERCENT}% só são descontados quando você conclui o serviço.
-        </p>
-
-        {!currentUser.isProEnabled && (
-          <button
-            type="button"
-            onClick={onEnablePro}
-            className="mt-3 w-full py-2.5 rounded-xl bg-white text-emerald-900 font-extrabold text-xs cursor-pointer"
-          >
-            Ativar minhas áreas de atuação no Perfil
-          </button>
-        )}
-      </div>
-
-      <div className="space-y-3">
-        {openRequests.length === 0 ? (
-          <div className="bg-white rounded-2xl p-6 text-center border border-slate-200">
-            <p className="text-sm font-bold text-slate-700">Nenhuma oferta aberta neste filtro</p>
-            <p className="text-xs text-slate-500 mt-1">
-              Tente limpar o filtro de cidade ou categoria na tela inicial.
-            </p>
-          </div>
-        ) : (
-          openRequests.map((req) => {
-            const meta = getCategoryMeta(req.category);
-            const alreadyQuoted = quotes.some(
-              (q) => q.requestId === req.id && q.proId === currentUser.id
-            );
-            const client = profilesMap[req.clientId];
-
-            return (
-              <div
-                key={req.id}
-                onClick={() => onSelectRequest(req.id)}
-                className="bg-white p-4 rounded-2xl border border-slate-200 hover:border-emerald-500 transition cursor-pointer space-y-2.5"
-              >
-                <div className="flex items-center justify-between">
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${meta.color}`}>
-                    {meta.name}
-                  </span>
-                  {alreadyQuoted ? (
-                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                      ✓ Orçamento enviado
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-slate-400">{req.createdAt}</span>
-                  )}
-                </div>
-
-                <h3 className="font-extrabold text-sm text-slate-900">{req.title}</h3>
-                <p className="text-xs text-slate-600">{req.description}</p>
-
-                {req.illustrationIds?.length > 0 && (
-                  <div className="flex gap-2 overflow-x-auto pt-1">
-                    {req.illustrationIds.map((illId) => {
-                      const ill = PROBLEM_ILLUSTRATIONS.find((i) => i.id === illId);
-                      if (!ill) return null;
-                      return (
-                        <div key={ill.id} className="w-28 shrink-0 border border-slate-200 rounded-xl p-1.5 bg-slate-50">
-                          {ill.svg}
-                          <p className="text-[10px] font-semibold text-slate-700 mt-1 truncate">
-                            {ill.label}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="text-slate-500 flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-blue-600" />
-                    {req.neighborhood} ({client?.fullName.split(' ')[0]})
-                  </span>
-                  <span className="font-extrabold text-emerald-700 flex items-center gap-1">
-                    Enviar proposta
-                    <ChevronRight className="w-4 h-4" />
-                  </span>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// TELA DE MEUS SERVIÇOS
+// TELA DE MEUS SERVIÇOS (SEPARADA EM SERVIÇOS, PROPOSTAS E HISTÓRICO 24H)
 // ============================================================================
 function MyOrdersScreen({
   currentUser,
@@ -2273,34 +1808,130 @@ function MyOrdersScreen({
   profilesMap,
   onSelectRequest,
 }) {
-  const myRelatedRequests = useMemo(() => {
+  const [activeTab, setActiveTab] = useState('services'); // 'services' | 'proposals' | 'history'
+  const [nowTs, setNowTs] = useState(Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowTs(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+
+  const myActiveServices = useMemo(() => {
+    return requests.filter(
+      (req) =>
+        req.clientId === currentUser.id &&
+        req.status !== 'completed' &&
+        req.status !== 'cancelled'
+    );
+  }, [requests, currentUser.id]);
+
+  const myActiveProposals = useMemo(() => {
     return requests.filter((req) => {
-      const isMyClientReq = req.clientId === currentUser.id;
-      const isMyProQuote = quotes.some(
+      const hasMyQuote = quotes.some(
         (q) => q.requestId === req.id && q.proId === currentUser.id
       );
-      return isMyClientReq || isMyProQuote;
+      return (
+        hasMyQuote &&
+        req.clientId !== currentUser.id &&
+        req.status !== 'completed' &&
+        req.status !== 'cancelled'
+      );
     });
   }, [requests, quotes, currentUser.id]);
+
+  const myHistory24h = useMemo(() => {
+    return requests.filter((req) => {
+      const isRelated =
+        req.clientId === currentUser.id ||
+        quotes.some((q) => q.requestId === req.id && q.proId === currentUser.id);
+      if (!isRelated) return false;
+      if (req.status !== 'completed' && req.status !== 'cancelled') return false;
+      const archivedTime = req.archivedAt || nowTs;
+      return nowTs - archivedTime < TWENTY_FOUR_HOURS_MS;
+    });
+  }, [requests, quotes, currentUser.id, nowTs]);
+
+  function getRemainingHoursText(archivedAt) {
+    const elapsed = nowTs - (archivedAt || nowTs);
+    const remainingMs = Math.max(0, TWENTY_FOUR_HOURS_MS - elapsed);
+    const hours = Math.floor(remainingMs / (1000 * 60 * 60));
+    const minutes = Math.floor((remainingMs % (1000 * 60 * 60)) / (1000 * 60));
+    return `Desaparece em ${hours}h ${minutes}m`;
+  }
+
+  const listToShow =
+    activeTab === 'services'
+      ? myActiveServices
+      : activeTab === 'proposals'
+      ? myActiveProposals
+      : myHistory24h;
 
   return (
     <div className="space-y-3">
       <div>
         <h2 className="text-base font-extrabold text-slate-900">Meus Serviços e Propostas</h2>
         <p className="text-xs text-slate-500">
-          Acompanhe orçamentos, pagamentos protegidos e chat com localização.
+          Serviços e propostas separados. Concluídos e removidos ficam no histórico por 24h.
         </p>
       </div>
 
-      {myRelatedRequests.length === 0 ? (
+      {/* Abas de Separação */}
+      <div className="grid grid-cols-3 gap-1.5 bg-slate-200/80 p-1 rounded-2xl">
+        <button
+          type="button"
+          onClick={() => setActiveTab('services')}
+          className={`py-2 px-1 rounded-xl text-[11px] font-extrabold transition cursor-pointer ${
+            activeTab === 'services'
+              ? 'bg-white text-blue-700 shadow-xs'
+              : 'text-slate-600'
+          }`}
+        >
+          Serviços ({myActiveServices.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('proposals')}
+          className={`py-2 px-1 rounded-xl text-[11px] font-extrabold transition cursor-pointer ${
+            activeTab === 'proposals'
+              ? 'bg-white text-emerald-700 shadow-xs'
+              : 'text-slate-600'
+          }`}
+        >
+          Propostas ({myActiveProposals.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('history')}
+          className={`py-2 px-1 rounded-xl text-[11px] font-extrabold transition flex items-center justify-center gap-1 cursor-pointer ${
+            activeTab === 'history'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600'
+          }`}
+        >
+          <History className="w-3 h-3" />
+          <span>24h ({myHistory24h.length})</span>
+        </button>
+      </div>
+
+      {listToShow.length === 0 ? (
         <div className="bg-white rounded-2xl p-6 text-center border border-slate-200">
-          <p className="text-sm font-bold text-slate-700">Você ainda não possui serviços ativos</p>
+          <p className="text-sm font-bold text-slate-700">
+            {activeTab === 'services'
+              ? 'Nenhum serviço ativo como cliente'
+              : activeTab === 'proposals'
+              ? 'Nenhuma proposta ativa como profissional'
+              : 'Histórico das últimas 24h vazio'}
+          </p>
           <p className="text-xs text-slate-500 mt-1">
-            Publique uma oferta de serviço ou envie um orçamento no mural profissional.
+            {activeTab === 'history'
+              ? 'Serviços concluídos ou removidos aparecem aqui por 24 horas.'
+              : 'Publique uma oferta ou envie um orçamento no mural profissional.'}
           </p>
         </div>
       ) : (
-        myRelatedRequests.map((req) => {
+        listToShow.map((req) => {
           const badge = getStatusBadge(req.status);
           const reqQuotes = quotes.filter((q) => q.requestId === req.id);
           const pay = payments.find((p) => p.requestId === req.id);
@@ -2317,9 +1948,15 @@ function MyOrdersScreen({
                 <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${badge.className}`}>
                   {badge.label}
                 </span>
-                <span className="text-[10px] font-bold text-slate-400 uppercase">
-                  {isClient ? 'Meu pedido' : 'Meu orçamento'}
-                </span>
+                {activeTab === 'history' ? (
+                  <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                    {getRemainingHoursText(req.archivedAt)}
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">
+                    {isClient ? 'Meu pedido' : 'Meu orçamento'}
+                  </span>
+                )}
               </div>
 
               <h3 className="font-extrabold text-sm text-slate-900">{req.title}</h3>
@@ -2353,12 +1990,14 @@ function RequestDetailScreen({
   quotes,
   payment,
   messages,
+  tips = [],
   profilesMap,
   onBack,
   onSendQuote,
   onChooseQuoteToPay,
   onProMarkFinished,
   onClientConfirmCompletion,
+  onSendTip,
   onOpenDispute,
   onCancelRequest,
   onSendMessage,
@@ -2375,6 +2014,8 @@ function RequestDetailScreen({
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReasonOption, setCancelReasonOption] = useState('Já resolvi o problema');
   const [cancelReasonCustom, setCancelReasonCustom] = useState('');
+  const [tipCustomValue, setTipCustomValue] = useState('');
+  const [tipMessage, setTipMessage] = useState('');
   const chatPhotoRef = useRef(null);
 
   if (!request) return null;
@@ -2511,234 +2152,85 @@ function RequestDetailScreen({
           </div>
         )}
 
-        {request.status === 'cancelled' && request.disputeReason && (
-          <div className="bg-slate-100 border border-slate-200 rounded-xl p-3 text-xs text-slate-600">
-            <strong>Motivo da remoção:</strong> {request.disputeReason.replace('Cancelado pelo cliente: ', '')}
-          </div>
-        )}
-      </div>
-
-      {showCancelModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-          <div className="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-red-700">
-                <Trash2 className="w-5 h-5" />
-                <h3 className="text-base font-extrabold text-slate-900">
-                  Remover oferta de serviço
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCancelModal(false)}
-                className="p-1.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      {/* Opção de Gorjeta para o Profissional após conclusão */}
+      {request.status === 'completed' && acceptedQuote && (
+        <div className="bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 rounded-3xl p-4 space-y-3 shadow-xs">
+          <div className="flex items-center gap-2 text-amber-900">
+            <Heart className="w-5 h-5 text-rose-500 fill-rose-500 shrink-0" />
+            <div>
+              <h3 className="text-sm font-extrabold">Incentive o profissional com uma gorjeta</h3>
+              <p className="text-[11px] text-amber-800">
+                Gostou do serviço de <strong>{profilesMap[acceptedQuote.proId]?.fullName}</strong>? 100% da gorjeta vai para ele!
+              </p>
             </div>
+          </div>
 
-            <p className="text-xs text-slate-600">
-              Antes de remover esta oferta do mural dos profissionais, conte para nós o motivo:
-            </p>
-
-            <div className="space-y-2">
-              {[
-                'Já resolvi o problema',
-                'Contratei um profissional por fora',
-                'Achei os orçamentos acima do esperado',
-                'Vou adiar o serviço para outra data',
-                'Publiquei com informações erradas',
-                'Outro motivo',
-              ].map((reason) => (
-                <label
-                  key={reason}
-                  className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs font-semibold cursor-pointer transition ${
-                    cancelReasonOption === reason
-                      ? 'border-red-500 bg-red-50 text-red-900'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
+          {tips.length > 0 && (
+            <div className="space-y-1.5">
+              {tips.map((t) => (
+                <div
+                  key={t.id}
+                  className="bg-white/80 border border-amber-200 rounded-xl px-3 py-2 text-xs flex items-center justify-between"
                 >
-                  <input
-                    type="radio"
-                    name="cancelReason"
-                    checked={cancelReasonOption === reason}
-                    onChange={() => setCancelReasonOption(reason)}
-                    className="accent-red-600"
-                  />
-                  <span>{reason}</span>
-                </label>
+                  <span className="font-semibold text-slate-800 truncate">{t.message}</span>
+                  <span className="font-black text-emerald-700 shrink-0">
+                    +{formatBRL(t.amountCents)}
+                  </span>
+                </div>
               ))}
             </div>
+          )}
 
-            {cancelReasonOption === 'Outro motivo' && (
-              <textarea
-                rows={2}
-                value={cancelReasonCustom}
-                onChange={(e) => setCancelReasonCustom(e.target.value)}
-                placeholder="Escreva o motivo da remoção..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-red-500"
-              />
-            )}
-
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowCancelModal(false)}
-                className="py-3 rounded-2xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Manter oferta
-              </button>
+          {isClientOwner && (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                {[500, 1000, 2000].map((cents) => (
+                  <button
+                    key={cents}
+                    type="button"
+                    onClick={() => onSendTip(acceptedQuote.proId, cents, tipMessage)}
+                    className="py-2 rounded-xl bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold cursor-pointer transition"
+                  >
+                    +{formatBRL(cents)}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  step="1"
+                  min="2"
+                  value={tipCustomValue}
+                  onChange={(e) => setTipCustomValue(e.target.value)}
+                  placeholder="Outro valor (R$)"
+                  className="w-32 px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs"
+                />
+                <input
+                  type="text"
+                  value={tipMessage}
+                  onChange={(e) => setTipMessage(e.target.value)}
+                  placeholder="Mensagem de agradecimento..."
+                  className="flex-1 px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs"
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => {
-                  const finalReason =
-                    cancelReasonOption === 'Outro motivo'
-                      ? cancelReasonCustom.trim() || 'Outro motivo não especificado'
-                      : cancelReasonOption;
-                  setShowCancelModal(false);
-                  onCancelRequest(finalReason);
+                  const cents = Math.round((parseFloat(tipCustomValue.replace(',', '.')) || 0) * 100);
+                  if (cents >= 200) {
+                    onSendTip(acceptedQuote.proId, cents, tipMessage);
+                    setTipCustomValue('');
+                    setTipMessage('');
+                  }
                 }}
-                className="py-3 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold cursor-pointer"
               >
-                Confirmar remoção
+                Enviar gorjeta personalizada
               </button>
-            </div>
-          </div>
+            </>
+          )}
         </div>
       )}
-
-      {payment && (
-        <div className="bg-blue-950 text-white rounded-3xl p-4 space-y-2.5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-blue-200 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              Pagamento Protegido Mão na Massa
-            </span>
-            <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
-              {payment.status === 'held_in_escrow'
-                ? 'Retido com segurança'
-                : payment.status === 'released'
-                ? 'Liberado ao profissional'
-                : 'Bloqueado (Mediação)'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-            <div className="bg-white/10 rounded-xl p-2">
-              <p className="text-[10px] text-blue-200">Total pago</p>
-              <p className="text-xs font-extrabold mt-0.5">{formatBRL(payment.amountCents)}</p>
-            </div>
-            <div className="bg-white/10 rounded-xl p-2">
-              <p className="text-[10px] text-blue-200">Taxa ({PLATFORM_FEE_PERCENT}%)</p>
-              <p className="text-xs font-extrabold text-amber-300 mt-0.5">
-                -{formatBRL(payment.platformFeeCents)}
-              </p>
-            </div>
-            <div className="bg-white/10 rounded-xl p-2">
-              <p className="text-[10px] text-blue-200">Líquido Profissional</p>
-              <p className="text-xs font-extrabold text-emerald-300 mt-0.5">
-                {formatBRL(payment.proPayoutCents)}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {request.status === 'hired' && isAssignedPro && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-2.5">
-          <p className="text-xs font-bold text-emerald-900">
-            Já finalizou o serviço no local?
-          </p>
-          <p className="text-[11px] text-emerald-800">
-            Avise o cliente para que ele confirme a entrega e o pagamento líquido de{' '}
-            <strong>{formatBRL(payment?.proPayoutCents || 0)}</strong> seja liberado.
-          </p>
-          <button
-            type="button"
-            onClick={onProMarkFinished}
-            className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
-          >
-            Marcar serviço como concluído
-          </button>
-        </div>
-      )}
-
-      {(request.status === 'hired' || request.status === 'awaiting_confirmation') &&
-        isClientOwner && (
-          <div className="bg-white border-2 border-emerald-500 rounded-3xl p-4 space-y-3 shadow-sm">
-            <div className="flex items-center gap-2 text-emerald-800">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-              <h3 className="text-sm font-extrabold">Confirmar conclusão e liberar pagamento</h3>
-            </div>
-            <p className="text-xs text-slate-600">
-              Libere o pagamento retido somente após verificar que o serviço foi realizado conforme combinado.
-            </p>
-
-            <div className="flex items-center gap-1.5">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => setRating(star)}
-                  className="p-1 cursor-pointer"
-                >
-                  <Star
-                    className={`w-6 h-6 ${
-                      star <= rating
-                        ? 'fill-amber-400 text-amber-400'
-                        : 'text-slate-300'
-                    }`}
-                  />
-                </button>
-              ))}
-            </div>
-
-            <input
-              type="text"
-              value={reviewComment}
-              onChange={(e) => setReviewComment(e.target.value)}
-              placeholder="Deixe um elogio ou comentário sobre o profissional..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-            />
-
-            <button
-              type="button"
-              onClick={() => onClientConfirmCompletion(rating, reviewComment)}
-              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
-            >
-              Confirmar conclusão e liberar {formatBRL(payment?.proPayoutCents || 0)}
-            </button>
-
-            {!showDisputeBox ? (
-              <button
-                type="button"
-                onClick={() => setShowDisputeBox(true)}
-                className="w-full py-2 text-[11px] font-bold text-red-600 hover:underline cursor-pointer"
-              >
-                Teve algum problema? Contestar e segurar pagamento
-              </button>
-            ) : (
-              <div className="bg-red-50 border border-red-200 rounded-xl p-3 space-y-2">
-                <textarea
-                  rows={2}
-                  value={disputeText}
-                  onChange={(e) => setDisputeText(e.target.value)}
-                  placeholder="Descreva o ocorrido para nossa equipe de mediação..."
-                  className="w-full p-2 rounded-lg border border-red-300 text-xs bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (disputeText.trim()) onOpenDispute(disputeText.trim());
-                  }}
-                  className="w-full py-2 rounded-lg bg-red-600 text-white text-xs font-bold cursor-pointer"
-                >
-                  Abrir contestação e bloquear repasse
-                </button>
-              </div>
-            )}
-          </div>
-        )}
 
       {request.status === 'open' && !isClientOwner && !myExistingQuote && (
         <div className="bg-white rounded-3xl p-4 border border-emerald-200 shadow-xs space-y-3">
@@ -3156,8 +2648,14 @@ function ProtectedCheckoutModal({ quote, pro, onClose, onConfirm }) {
 // ============================================================================
 // MODAL DE CADASTRO ÚNICO E LOGIN
 // ============================================================================
-function AuthRegistrationModal({ onClose, onRegister, onLogin }) {
-  const [mode, setMode] = useState('register');
+function AuthRegistrationModal({
+  onClose,
+  onRegister,
+  onLogin,
+  onForgotPassword,
+  onGoogleSignIn,
+}) {
+  const [mode, setMode] = useState('register'); // 'register' | 'login' | 'forgot'
   const [fullName, setFullName] = useState('');
   const [cpf, setCpf] = useState('');
   const [birthDate, setBirthDate] = useState('');
@@ -3186,7 +2684,10 @@ function AuthRegistrationModal({ onClose, onRegister, onLogin }) {
     setIsSubmitting(true);
 
     try {
-      if (mode === 'login') {
+      if (mode === 'forgot') {
+        await onForgotPassword(email);
+        setMode('login');
+      } else if (mode === 'login') {
         await onLogin(email, password);
       } else {
         await onRegister({
@@ -3256,6 +2757,39 @@ function AuthRegistrationModal({ onClose, onRegister, onLogin }) {
           >
             Já tenho conta
           </button>
+        </div>
+
+        {/* Botão de Cadastro/Login Rápido com Google */}
+        <button
+          type="button"
+          onClick={onGoogleSignIn}
+          className="mt-3 w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center justify-center gap-2.5 shadow-xs transition cursor-pointer"
+        >
+          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+            <path
+              fill="#4285F4"
+              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.85z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+            />
+          </svg>
+          <span>Continuar com o Google (puxar e-mail e nome)</span>
+        </button>
+
+        <div className="flex items-center gap-2 my-3">
+          <div className="h-px bg-slate-200 flex-1" />
+          <span className="text-[10px] font-bold text-slate-400 uppercase">ou com e-mail</span>
+          <div className="h-px bg-slate-200 flex-1" />
         </div>
 
         {formFeedback && (
@@ -3336,20 +2870,36 @@ function AuthRegistrationModal({ onClose, onRegister, onLogin }) {
             />
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Senha (mínimo 6 caracteres)
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••"
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-            />
-          </div>
+          {mode !== 'forgot' && (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-bold text-slate-700">
+                  Senha (mínimo 6 caracteres)
+                </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('forgot');
+                      setFormFeedback('');
+                    }}
+                    className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                  >
+                    Esqueci minha senha
+                  </button>
+                )}
+              </div>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+              />
+            </div>
+          )}
 
           {mode === 'register' && (
             <>
@@ -3456,6 +3006,8 @@ function AuthRegistrationModal({ onClose, onRegister, onLogin }) {
           >
             {isSubmitting
               ? 'Processando...'
+              : mode === 'forgot'
+              ? 'Enviar link de recuperação'
               : mode === 'register'
               ? 'Concluir cadastro verificado'
               : 'Entrar no Mão na Massa'}
@@ -3474,6 +3026,7 @@ function ProfileScreen({
   isGuestPreview,
   platformFeePercent,
   onUpdateProfile,
+  onChangePassword,
   onOpenRegister,
   onLogout,
 }) {
@@ -3487,9 +3040,9 @@ function ProfileScreen({
 
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemPrice, setNewItemPrice] = useState('');
-
-  useEffect(() => {
-    setFullName(user.fullName || '');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwdFeedback, setPwdFeedback] = useState('');
     setCity(user.city || '');
     setNeighborhood(user.neighborhood || '');
     setBio(user.bio || '');
@@ -3780,6 +3333,62 @@ function ProfileScreen({
           Salvar alterações do perfil
         </button>
       </form>
+
+      {/* Segurança: Alterar Senha */}
+      <div className="bg-white rounded-3xl border border-slate-200 p-4 shadow-xs space-y-3">
+        <div className="flex items-center gap-2">
+          <Lock className="w-4 h-4 text-blue-600" />
+          <h3 className="text-sm font-extrabold text-slate-900">Segurança da conta</h3>
+        </div>
+        <p className="text-[11px] text-slate-500">
+          Deseja trocar sua senha de acesso? Digite a nova senha abaixo:
+        </p>
+        {pwdFeedback && (
+          <p className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+            {pwdFeedback}
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Nova senha"
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+          <input
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Confirmar senha"
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            setPwdFeedback('');
+            if (newPassword.length < 6) {
+              setPwdFeedback('A senha deve ter pelo menos 6 caracteres.');
+              return;
+            }
+            if (newPassword !== confirmPassword) {
+              setPwdFeedback('As senhas não coincidem.');
+              return;
+            }
+            try {
+              await onChangePassword(newPassword);
+              setNewPassword('');
+              setConfirmPassword('');
+            } catch (err) {
+              setPwdFeedback(err.message || 'Erro ao alterar senha.');
+            }
+          }}
+          className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer"
+        >
+          Alterar minha senha
+        </button>
+      </div>
 
       <div className="bg-white rounded-3xl border border-slate-200 p-4 shadow-xs space-y-2.5">
         <button
