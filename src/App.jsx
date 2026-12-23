@@ -4463,7 +4463,7 @@ Responda apenas com a apresentação.`;
                     type="button"
                     onClick={() => {
                       const redirectUri = encodeURIComponent(
-                        `${SUPABASE_URL}/functions/v1/mp-oauth-callback`
+                        `${SUPABASE_URL}/functions/v1/clever-function`
                       );
                       const authUrl = `https://auth.mercadopago.com.br/authorization?client_id=${MP_CLIENT_ID}&response_type=code&platform_id=mp&state=${user.id}&redirect_uri=${redirectUri}`;
                       window.location.href = authUrl;
