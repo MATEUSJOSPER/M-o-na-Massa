@@ -3504,6 +3504,19 @@ function ProtectedCheckoutModal({ quote, pro, onClose, onConfirm }) {
           <strong>{pro?.fullName}</strong> depois que você confirmar a conclusão do serviço.
         </div>
 
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-[11px] text-amber-950 leading-relaxed space-y-1">
+          <p className="font-extrabold flex items-center gap-1.5 text-amber-900">
+            <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Aviso importante sobre pagamento e serviço</span>
+          </p>
+          <p>
+            Todo o procedimento de pagamento é processado pelo <strong>Mercado Pago</strong>, um ambiente super seguro.
+          </p>
+          <p>
+            O <strong>Mão na Massa</strong> não se responsabiliza pela execução do serviço prestado: o aplicativo apenas indica o profissional, que recebe avaliações de outros usuários.
+          </p>
+        </div>
+
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
