@@ -1096,8 +1096,10 @@ export default function App() {
         const realErrorMsg =
           mpData?.error || mpError?.message || 'Verifique a Edge Function create-mp-checkout.';
         showToast(`Aviso Mercado Pago: ${realErrorMsg}`);
+        return; // <-- Impede de pular para contratado/gorjeta sem pagar no Mercado Pago!
       } catch {
         showToast('Falha de rede ao chamar create-mp-checkout.');
+        return; // <-- Impede de pular sem pagar
       }
     }
 
