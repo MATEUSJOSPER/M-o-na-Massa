@@ -155,7 +155,7 @@ const PROBLEM_ILLUSTRATIONS = [
 const PLATFORM_FEE_PERCENT = 5;
 const PIX_GATEWAY_FEE_PERCENT = 0.99;
 const CARD_GATEWAY_FEE_PERCENT = 4.99;
-
+const MP_CLIENT_ID = '2912002751672351';
 // Assistente de IA (via fallback inteligente e pronto para Edge Function 'ai-helper')
 async function generateAIHelperText(promptText, fallbackText) {
   try {
@@ -337,6 +337,15 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       const mpStatus = params.get('mp_status');
       const reqFromMp = params.get('req');
+      const mpOauth = params.get('mp_oauth');
+      if (mpOauth === 'connected') {
+        showToast('Conta do Mercado Pago conectada com sucesso! Split automático ativado.');
+        setScreen('profile');
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else if (mpOauth === 'error') {
+        showToast('Não foi possível conectar o Mercado Pago. Tente novamente.');
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
       if (mpStatus === 'approved') {
         showToast('Pagamento aprovado no Mercado Pago! O valor já está protegido.');
         if (reqFromMp) {
@@ -383,6 +392,7 @@ export default function App() {
               isProEnabled: Boolean(p.is_pro_enabled),
               isVerified: Boolean(p.is_verified),
               verificationStatus: p.verification_status || (p.is_verified ? 'verified' : 'unverified'),
+              mpConnected: Boolean(p.mp_connected),
               isActive: p.is_active !== false,
               ratingAvg: Number(p.rating_avg || 5.0),
               completedJobsCount: Number(p.completed_jobs_count || 0),
@@ -805,6 +815,7 @@ export default function App() {
             isProEnabled: Boolean(profData.is_pro_enabled),
             isVerified: Boolean(profData.is_verified),
             verificationStatus: profData.verification_status || (profData.is_verified ? 'verified' : 'unverified'),
+            mpConnected: Boolean(profData.mp_connected),
             ratingAvg: Number(profData.rating_avg || 5.0),
             completedJobsCount: Number(profData.completed_jobs_count || 0),
             categories: profData.categories || [],
@@ -4430,6 +4441,37 @@ Responda apenas com a apresentação.`;
                     +
                   </button>
                 </div>
+              </div>
+
+              {/* Conexão Mercado Pago (Split Automático 95% / 5%) */}
+              <div className="pt-2 border-t border-emerald-200 space-y-2">
+                <p className="text-[11px] font-bold text-emerald-950">
+                  Recebimento automático (Mercado Pago):
+                </p>
+                {user.mpConnected ? (
+                  <div className="flex items-center justify-between bg-white px-3 py-2.5 rounded-xl border border-emerald-300 text-xs">
+                    <span className="font-extrabold text-emerald-700 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Mercado Pago conectado
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-500">95% automático</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const redirectUri = encodeURIComponent(
+                        `${SUPABASE_URL}/functions/v1/mp-oauth-callback`
+                      );
+                      const authUrl = `https://auth.mercadopago.com.br/authorization?client_id=${MP_CLIENT_ID}&response_type=code&platform_id=mp&state=${user.id}&redirect_uri=${redirectUri}`;
+                      window.location.href = authUrl;
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>Conectar minha conta Mercado Pago</span>
+                  </button>
+                )}
               </div>
             </>
           )}
