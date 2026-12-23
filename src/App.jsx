@@ -1074,7 +1074,7 @@ export default function App() {
     if (supabase) {
       try {
         const { data: mpData, error: mpError } = await supabase.functions.invoke(
-          'create-mp-checkout',
+          'clever-function',
           {
             body: {
               requestId: quote.requestId,
@@ -1094,10 +1094,10 @@ export default function App() {
         }
 
         const realErrorMsg =
-          mpData?.error || mpError?.message || 'Verifique a Edge Function create-mp-checkout.';
+          mpData?.error || mpError?.message || 'Verifique a Edge Function clever-function.';
         showToast(`Aviso Mercado Pago: ${realErrorMsg}`);
       } catch {
-        showToast('Falha de rede ao chamar create-mp-checkout.');
+        showToast('Falha de rede ao chamar clever-function.');
       }
     }
 
