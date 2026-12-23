@@ -36,6 +36,7 @@ import {
   Heart,
   Lock,
   History,
+  FileText,
 } from 'lucide-react';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -149,204 +150,24 @@ const PROBLEM_ILLUSTRATIONS = [
 ];
 
 // ============================================================================
-// DADOS INICIAIS DE EXEMPLO (PARA DEMONSTRAÇÃO IMEDIATA)
-// ============================================================================
-const INITIAL_PROFILES = [
-  {
-    id: 'client-fernanda',
-    fullName: 'Fernanda Oliveira',
-    cpf: '•••.482.911-••',
-    phone: '(61) 99812-4410',
-    email: 'fernanda.cliente@email.com',
-    city: 'Brasília',
-    neighborhood: 'Asa Norte - SQN 208',
-    streetAddress: 'SQN 208, Bloco B, Apt 304',
-    isProEnabled: false,
-    isVerified: true,
-    ratingAvg: 4.9,
-    completedJobsCount: 7,
-    categories: [],
-    bio: 'Moradora da Asa Norte. Busco profissionais pontuais e cuidadosos.',
-    catalog: [],
-  },
-  {
-    id: 'pro-carlos',
-    fullName: 'Carlos Eduardo Mendes',
-    cpf: '•••.739.204-••',
-    phone: '(61) 99145-8820',
-    email: 'carlos.eletrica@email.com',
-    city: 'Brasília',
-    neighborhood: 'Asa Norte',
-    streetAddress: 'CLN 310, Bloco C',
-    isProEnabled: true,
-    isVerified: true,
-    ratingAvg: 4.95,
-    completedJobsCount: 64,
-    categories: ['eletrica', 'reparos'],
-    bio: 'Eletricista residencial e predial com 11 anos de experiência. Atendimento rápido no Plano Piloto.',
-    catalog: [
-      { id: 'cat-1', title: 'Troca de chuveiro elétrico + fiação', priceCents: 11000, duration: '45 min' },
-      { id: 'cat-2', title: 'Instalação de tomada ou interruptor (até 3 un.)', priceCents: 9500, duration: '1h' },
-      { id: 'cat-3', title: 'Instalação de suporte articulado de TV na parede', priceCents: 12000, duration: '1h' },
-    ],
-  },
-  {
-    id: 'pro-marcos',
-    fullName: 'Marcos Vinícius Rocha',
-    cpf: '•••.118.650-••',
-    phone: '(61) 98422-1903',
-    email: 'marcos.hidraulica@email.com',
-    city: 'Brasília',
-    neighborhood: 'Asa Sul / Asa Norte',
-    streetAddress: 'CRS 506, Bloco A',
-    isProEnabled: true,
-    isVerified: true,
-    ratingAvg: 4.85,
-    completedJobsCount: 41,
-    categories: ['hidraulica', 'reparos'],
-    bio: 'Especialista em caça-vazamentos, troca de registros, sifões, torneiras e reparos em caixa acoplada.',
-    catalog: [
-      { id: 'cat-4', title: 'Troca de torneira ou misturador de cozinha', priceCents: 9000, duration: '40 min' },
-      { id: 'cat-5', title: 'Reparo de vazamento em sifão / pia', priceCents: 8500, duration: '45 min' },
-    ],
-  },
-  {
-    id: 'pro-juliana',
-    fullName: 'Juliana Costa Ferreira',
-    cpf: '•••.904.331-••',
-    phone: '(61) 99603-7712',
-    email: 'juliana.montagem@email.com',
-    city: 'Brasília',
-    neighborhood: 'Lago Norte / Asa Norte',
-    streetAddress: 'SHIN CA 05',
-    isProEnabled: true,
-    isVerified: true,
-    ratingAvg: 5.0,
-    completedJobsCount: 29,
-    categories: ['montagem', 'pintura'],
-    bio: 'Montadora de móveis planejados e convencionais com ferramentas próprias e acabamento impecável.',
-    catalog: [
-      { id: 'cat-6', title: 'Montagem de guarda-roupa até 6 portas', priceCents: 18000, duration: '3h' },
-      { id: 'cat-7', title: 'Montagem de escrivaninha ou rack de sala', priceCents: 10000, duration: '1h30' },
-    ],
-  },
-];
-
-const INITIAL_REQUESTS = [
-  {
-    id: 'req-101',
-    clientId: 'client-fernanda',
-    category: 'hidraulica',
-    title: 'Vazamento no sifão da pia da cozinha',
-    description:
-      'A água está pingando bastante na conexão abaixo da cuba toda vez que abro a torneira. Já comprei o sifão novo, preciso apenas da instalação e vedação correta.',
-    city: 'Brasília',
-    neighborhood: 'Asa Norte - SQN 208',
-    photos: [],
-    illustrationIds: ['torneira-vazando'],
-    status: 'open',
-    selectedQuoteId: null,
-    createdAt: 'Hoje, 09:15',
-  },
-  {
-    id: 'req-102',
-    clientId: 'client-fernanda',
-    category: 'eletrica',
-    title: 'Instalar suporte de TV 55" e passar cabos',
-    description:
-      'Parede de alvenaria na sala. Preciso fixar o suporte articulado (já tenho os parafusos e buchas) e organizar os cabos.',
-    city: 'Brasília',
-    neighborhood: 'Asa Norte - SQN 208',
-    photos: [],
-    illustrationIds: ['suporte-tv', 'tomada-curto'],
-    status: 'hired',
-    selectedQuoteId: 'quote-202',
-    createdAt: 'Ontem, 17:40',
-  },
-];
-
-const INITIAL_QUOTES = [
-  {
-    id: 'quote-201',
-    requestId: 'req-101',
-    proId: 'pro-marcos',
-    priceCents: 9500,
-    proposedSchedule: 'Hoje entre 14h e 16h',
-    message: 'Estou atendendo na Asa Norte hoje à tarde. Levo veda-rosca e ferramentas completas.',
-    status: 'pending',
-  },
-  {
-    id: 'quote-202',
-    requestId: 'req-102',
-    proId: 'pro-carlos',
-    priceCents: 13000,
-    proposedSchedule: 'Hoje às 15:00',
-    message: 'Faço a furação com nível a laser e deixo a TV instalada com segurança.',
-    status: 'accepted',
-  },
-];
-
-const INITIAL_PAYMENTS = [
-  {
-    id: 'pay-301',
-    requestId: 'req-102',
-    quoteId: 'quote-202',
-    serviceAmountCents: 13000,
-    gatewayFeePercent: 0.99,
-    gatewayFeeCents: 129,
-    amountCents: 13129,
-    platformFeePercent: 5,
-    platformFeeCents: 650,
-    proPayoutCents: 12350,
-    method: 'pix',
-    status: 'held_in_escrow',
-    createdAt: 'Ontem, 18:05',
-  },
-];
-
-const INITIAL_MESSAGES = [
-  {
-    id: 'msg-1',
-    requestId: 'req-102',
-    senderId: 'pro-carlos',
-    msgType: 'text',
-    content: 'Olá Fernanda! Pagamento confirmado aqui no app. Às 15h chego na portaria do Bloco B.',
-    createdAt: 'Ontem, 18:10',
-  },
-  {
-    id: 'msg-2',
-    requestId: 'req-102',
-    senderId: 'client-fernanda',
-    msgType: 'location',
-    content: 'SQN 208, Bloco B, Apt 304 — Asa Norte, Brasília/DF',
-    locationData: { lat: -15.7634, lng: -47.8821, label: 'SQN 208, Bloco B (Portaria Principal)' },
-    createdAt: 'Ontem, 18:12',
-  },
-];
-
-// ============================================================================
 // FUNÇÕES UTILITÁRIAS DE FORMATAÇÃO E CÁLCULO DA TAXA DE 5% + REPASSE PIX/CARTÃO
 // ============================================================================
 const PLATFORM_FEE_PERCENT = 5;
 const PIX_GATEWAY_FEE_PERCENT = 0.99;
 const CARD_GATEWAY_FEE_PERCENT = 4.99;
 
-// Assistente de IA (Gemini API) para melhorar textos de ofertas e perfis profissionais
+// Assistente de IA (via fallback inteligente e pronto para Edge Function 'ai-helper')
 async function generateAIHelperText(promptText, fallbackText) {
   try {
-    const apiKey = '';
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: promptText }] }],
-      }),
-    });
-    if (!response.ok) return fallbackText;
-    const result = await response.json();
-    const generated = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-    return generated ? generated.trim() : fallbackText;
+    if (supabase) {
+      const { data, error } = await supabase.functions.invoke('ai-helper', {
+        body: { prompt: promptText },
+      });
+      if (!error && data?.text) {
+        return String(data.text).trim();
+      }
+    }
+    return fallbackText;
   } catch {
     return fallbackText;
   }
@@ -404,17 +225,19 @@ function getStatusBadge(status) {
 // COMPONENTE PRINCIPAL DO APLICATIVO MÃO NA MASSA
 // ============================================================================
 export default function App() {
-  const [profilesList, setProfilesList] = useState(INITIAL_PROFILES);
-  const [currentUserId, setCurrentUserId] = useState('client-fernanda');
+  const [profilesList, setProfilesList] = useState([]);
+  const [currentUserId, setCurrentUserId] = useState(null);
   const [isGuestPreview, setIsGuestPreview] = useState(true);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [dbConnected, setDbConnected] = useState(false);
+  const [isLoadingData, setIsLoadingData] = useState(true);
 
   const [screen, setScreen] = useState('home');
-  const [requests, setRequests] = useState(INITIAL_REQUESTS);
-  const [quotes, setQuotes] = useState(INITIAL_QUOTES);
-  const [payments, setPayments] = useState(INITIAL_PAYMENTS);
-  const [messages, setMessages] = useState(INITIAL_MESSAGES);
+  const [requests, setRequests] = useState([]);
+  const [quotes, setQuotes] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [messages, setMessages] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [tips, setTips] = useState([]);
 
@@ -505,7 +328,10 @@ export default function App() {
 
   // Carrega dados reais do Supabase e escuta atualizações em tempo real
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setIsLoadingData(false);
+      return;
+    }
 
     try {
       const params = new URLSearchParams(window.location.search);
@@ -542,33 +368,31 @@ export default function App() {
 
         if (!profRes.error) {
           setDbConnected(true);
-          if (profRes.data) {
-            const mappedProfiles = profRes.data
-              .filter((p) => p.is_active !== false)
-              .map((p) => ({
-                id: p.id,
-                fullName: p.full_name,
-                cpf: p.cpf,
-                phone: p.phone,
-                email: p.email,
-                city: p.city || 'Brasília',
-                neighborhood: p.neighborhood || '',
-                streetAddress: p.street_address || '',
-                isProEnabled: Boolean(p.is_pro_enabled),
-                isVerified: Boolean(p.is_verified),
-                isActive: p.is_active !== false,
-                ratingAvg: Number(p.rating_avg || 5.0),
-                completedJobsCount: Number(p.completed_jobs_count || 0),
-                categories: p.categories || [],
-                bio: p.bio || '',
-                catalog: p.catalog || [],
-              }));
-            // Quando conectado ao Supabase, exibe SOMENTE contas reais/ativas do banco (nunca exemplos)
-            setProfilesList(mappedProfiles);
-          }
+          const mappedProfiles = (profRes.data || [])
+            .filter((p) => p.is_active !== false && p.full_name && p.full_name.trim())
+            .map((p) => ({
+              id: p.id,
+              fullName: p.full_name,
+              cpf: p.cpf,
+              phone: p.phone,
+              email: p.email,
+              cep: p.cep || '',
+              city: p.city || 'Brasília',
+              neighborhood: p.neighborhood || '',
+              streetAddress: p.street_address || '',
+              isProEnabled: Boolean(p.is_pro_enabled),
+              isVerified: Boolean(p.is_verified),
+              verificationStatus: p.verification_status || (p.is_verified ? 'verified' : 'unverified'),
+              isActive: p.is_active !== false,
+              ratingAvg: Number(p.rating_avg || 5.0),
+              completedJobsCount: Number(p.completed_jobs_count || 0),
+              categories: p.categories || [],
+              bio: p.bio || '',
+              catalog: p.catalog || [],
+            }));
+          setProfilesList(mappedProfiles);
 
           if (authUser) {
-            // Se entrou pelo Google (OAuth) e ainda não tem perfil salvo, cria automaticamente com nome e e-mail do Google
             const alreadyInList = profRes.data?.some((p) => p.id === authUser.id);
             if (!alreadyInList) {
               const googleName =
@@ -584,11 +408,13 @@ export default function App() {
                 cpf: 'Pendente',
                 phone: '',
                 email: googleEmail,
+                cep: '',
                 city: 'Brasília',
                 neighborhood: '',
                 streetAddress: '',
                 isProEnabled: false,
                 isVerified: false,
+                verificationStatus: 'unverified',
                 idDocPhoto: null,
                 ratingAvg: 5.0,
                 completedJobsCount: 0,
@@ -621,7 +447,7 @@ export default function App() {
           }
         }
 
-        if (!reqRes.error && reqRes.data && reqRes.data.length > 0) {
+        if (!reqRes.error && reqRes.data) {
           const mappedReqs = reqRes.data.map((r) => ({
             id: r.id,
             clientId: r.client_id,
@@ -635,6 +461,7 @@ export default function App() {
             status: r.status,
             selectedQuoteId: r.selected_quote_id,
             disputeReason: r.dispute_reason,
+            archivedAt: r.updated_at ? new Date(r.updated_at).getTime() : Date.now(),
             createdAt: new Date(r.created_at).toLocaleString('pt-BR', {
               day: '2-digit',
               month: '2-digit',
@@ -642,91 +469,85 @@ export default function App() {
               minute: '2-digit',
             }),
           }));
-          setRequests((prev) => {
-            const ids = new Set(mappedReqs.map((m) => m.id));
-            return [...mappedReqs, ...prev.filter((d) => !ids.has(d.id))];
-          });
+          setRequests(mappedReqs);
         }
 
-        if (!quoteRes.error && quoteRes.data && quoteRes.data.length > 0) {
-          const mappedQuotes = quoteRes.data.map((q) => ({
-            id: q.id,
-            requestId: q.request_id,
-            proId: q.pro_id,
-            priceCents: q.price_cents,
-            proposedSchedule: q.proposed_schedule,
-            message: q.message || '',
-            status: q.status,
-          }));
-          setQuotes((prev) => {
-            const ids = new Set(mappedQuotes.map((m) => m.id));
-            return [...mappedQuotes, ...prev.filter((d) => !ids.has(d.id))];
-          });
+        if (!quoteRes.error && quoteRes.data) {
+          setQuotes(
+            quoteRes.data.map((q) => ({
+              id: q.id,
+              requestId: q.request_id,
+              proId: q.pro_id,
+              priceCents: q.price_cents,
+              proposedSchedule: q.proposed_schedule,
+              message: q.message || '',
+              status: q.status,
+            }))
+          );
         }
 
-        if (!payRes.error && payRes.data && payRes.data.length > 0) {
-          const mappedPays = payRes.data.map((p) => ({
-            id: p.id,
-            requestId: p.request_id,
-            quoteId: p.quote_id,
-            serviceAmountCents: p.service_amount_cents,
-            gatewayFeePercent: Number(p.gateway_fee_percent || 0.99),
-            gatewayFeeCents: Number(p.gateway_fee_cents || 0),
-            amountCents: p.amount_cents,
-            platformFeePercent: Number(p.platform_fee_percent || 5),
-            platformFeeCents: p.platform_fee_cents,
-            proPayoutCents: p.pro_payout_cents,
-            method: p.method,
-            status: p.status,
-            createdAt: new Date(p.created_at).toLocaleString('pt-BR', {
-              day: '2-digit',
-              month: '2-digit',
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
-          }));
-          setPayments((prev) => {
-            const ids = new Set(mappedPays.map((m) => m.id));
-            return [...mappedPays, ...prev.filter((d) => !ids.has(d.id))];
-          });
+        if (!payRes.error && payRes.data) {
+          setPayments(
+            payRes.data.map((p) => ({
+              id: p.id,
+              requestId: p.request_id,
+              quoteId: p.quote_id,
+              serviceAmountCents: p.service_amount_cents,
+              gatewayFeePercent: Number(p.gateway_fee_percent || 0.99),
+              gatewayFeeCents: Number(p.gateway_fee_cents || 0),
+              amountCents: p.amount_cents,
+              platformFeePercent: Number(p.platform_fee_percent || 5),
+              platformFeeCents: p.platform_fee_cents,
+              proPayoutCents: p.pro_payout_cents,
+              method: p.method,
+              status: p.status,
+              createdAt: new Date(p.created_at).toLocaleString('pt-BR', {
+                day: '2-digit',
+                month: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            }))
+          );
         }
 
-        if (!msgRes.error && msgRes.data && msgRes.data.length > 0) {
-          const mappedMsgs = msgRes.data.map((m) => ({
-            id: m.id,
-            requestId: m.request_id,
-            senderId: m.sender_id,
-            msgType: m.msg_type,
-            content: m.content,
-            mediaUrl: m.media_url,
-            locationData: m.location_data,
-            createdAt: new Date(m.created_at).toLocaleTimeString('pt-BR', {
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
-          }));
-          setMessages((prev) => {
-            const ids = new Set(mappedMsgs.map((m) => m.id));
-            return [...mappedMsgs, ...prev.filter((d) => !ids.has(d.id))];
-          });
+        if (!msgRes.error && msgRes.data) {
+          setMessages(
+            msgRes.data.map((m) => ({
+              id: m.id,
+              requestId: m.request_id,
+              senderId: m.sender_id,
+              msgType: m.msg_type,
+              content: m.content,
+              mediaUrl: m.media_url,
+              locationData: m.location_data,
+              createdAt: new Date(m.created_at).toLocaleTimeString('pt-BR', {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            }))
+          );
         }
 
         if (!revRes.error && revRes.data) {
-          const mappedRevs = revRes.data.map((rv) => ({
-            id: rv.id,
-            requestId: rv.request_id,
-            reviewerId: rv.reviewer_id,
-            proId: rv.pro_id,
-            rating: Number(rv.rating || 5),
-            comment: rv.comment || '',
-            createdAt: rv.created_at
-              ? new Date(rv.created_at).toLocaleDateString('pt-BR')
-              : 'Recente',
-          }));
-          setReviews(mappedRevs);
+          setReviews(
+            revRes.data.map((rv) => ({
+              id: rv.id,
+              requestId: rv.request_id,
+              reviewerId: rv.reviewer_id,
+              proId: rv.pro_id,
+              rating: Number(rv.rating || 5),
+              comment: rv.comment || '',
+              createdAt: rv.created_at
+                ? new Date(rv.created_at).toLocaleDateString('pt-BR')
+                : 'Recente',
+            }))
+          );
         }
       } catch (err) {
         console.error('Erro ao conectar ao Supabase:', err);
+      } finally {
+        setIsLoadingData(false);
       }
     }
 
@@ -812,7 +633,20 @@ export default function App() {
     return map;
   }, [profilesList]);
 
-  const currentUser = profilesMap[currentUserId] || profilesList[0];
+  const currentUser = profilesMap[currentUserId] || {
+    id: 'guest',
+    fullName: 'Visitante',
+    cpf: '',
+    phone: '',
+    email: '',
+    city: 'Brasília',
+    neighborhood: '',
+    streetAddress: '',
+    isProEnabled: false,
+    isVerified: false,
+    categories: [],
+    catalog: [],
+  };
 
   const professionals = useMemo(() => {
     return profilesList.filter((p) => {
@@ -897,11 +731,9 @@ export default function App() {
         });
 
         if (profErr) {
-          console.error('Erro ao salvar profile:', profErr);
           dbWarning = profErr.message;
         }
       } catch (err) {
-        console.error('Falha de rede no cadastro:', err);
         dbWarning = err.message || 'Falha de conexão';
       }
     }
@@ -912,11 +744,13 @@ export default function App() {
       cpf: formData.cpf.trim(),
       phone: formData.phone.trim(),
       email: formData.email.trim(),
+      cep: formData.cep.trim(),
       city: formData.city.trim(),
       neighborhood: formData.neighborhood.trim(),
       streetAddress: formData.streetAddress.trim(),
       isProEnabled: formData.isProEnabled,
       isVerified: true,
+      verificationStatus: 'verified',
       ratingAvg: 5.0,
       completedJobsCount: 0,
       categories: formData.isProEnabled ? formData.categories : [],
@@ -930,9 +764,9 @@ export default function App() {
     setShowAuthModal(false);
 
     if (dbWarning) {
-      showToast(`Cadastro ativado no aparelho (aviso banco: ${dbWarning})`);
+      showToast(`Cadastro ativado (aviso: ${dbWarning})`);
     } else {
-      showToast('Cadastro verificado salvo com sucesso no banco de dados!');
+      showToast('Cadastro verificado salvo com sucesso!');
     }
   }
 
@@ -964,11 +798,13 @@ export default function App() {
             cpf: profData.cpf,
             phone: profData.phone,
             email: profData.email,
+            cep: profData.cep || '',
             city: profData.city || 'Brasília',
             neighborhood: profData.neighborhood || '',
             streetAddress: profData.street_address || '',
             isProEnabled: Boolean(profData.is_pro_enabled),
             isVerified: Boolean(profData.is_verified),
+            verificationStatus: profData.verification_status || (profData.is_verified ? 'verified' : 'unverified'),
             ratingAvg: Number(profData.rating_avg || 5.0),
             completedJobsCount: Number(profData.completed_jobs_count || 0),
             categories: profData.categories || [],
@@ -988,15 +824,7 @@ export default function App() {
       }
     }
 
-    const foundLocal = profilesList.find((p) => p.email.toLowerCase() === cleanEmail);
-    if (foundLocal) {
-      setCurrentUserId(foundLocal.id);
-      setIsGuestPreview(false);
-      setShowAuthModal(false);
-      showToast(`Bem-vindo de volta, ${foundLocal.fullName.split(' ')[0]}!`);
-    } else {
-      throw new Error('Conta não encontrada. Toque em "Criar cadastro" para se registrar.');
-    }
+    throw new Error('Não foi possível conectar ao servidor de autenticação.');
   }
 
   async function handleGoogleSignIn() {
@@ -1012,10 +840,9 @@ export default function App() {
         },
       });
       if (error) {
-        showToast('Ative o provedor Google no painel do Supabase (Authentication > Providers).');
+        showToast('Ative o provedor Google no painel do Supabase.');
       }
-    } catch (err) {
-      console.error('Erro no login com Google:', err);
+    } catch {
       showToast('Não foi possível conectar com o Google agora.');
     }
   }
@@ -1033,8 +860,6 @@ export default function App() {
         throw new Error(error.message || 'Não foi possível enviar o e-mail de recuperação.');
       }
       showToast('Link de redefinição de senha enviado para o seu e-mail!');
-    } else {
-      showToast('Modo demonstração: enviamos o link de recuperação para ' + cleanEmail);
     }
   }
 
@@ -1049,6 +874,26 @@ export default function App() {
       }
     }
     showToast('Senha alterada com sucesso!');
+  }
+
+  async function handleDeleteAccount() {
+    if (!currentUserId) return;
+    if (supabase) {
+      try {
+        await supabase
+          .from('profiles')
+          .update({ is_active: false, is_pro_enabled: false, is_verified: false })
+          .eq('id', currentUserId);
+        await supabase.auth.signOut();
+      } catch (err) {
+        console.error('Erro ao desativar conta:', err);
+      }
+    }
+    setProfilesList((prev) => prev.filter((p) => p.id !== currentUserId));
+    setCurrentUserId(null);
+    setIsGuestPreview(true);
+    setScreen('home');
+    showToast('Sua conta e seus dados foram desativados conforme a LGPD.');
   }
 
   async function handleSendTip(requestId, proId, amountCents, messageText) {
@@ -1083,13 +928,13 @@ export default function App() {
         console.error('Erro ao encerrar sessão:', err);
       }
     }
-    setCurrentUserId('client-fernanda');
+    setCurrentUserId(null);
     setIsGuestPreview(true);
     setScreen('home');
     if (openLoginAfter) {
       setShowAuthModal(true);
     }
-    showToast('Você saiu da conta. Entre ou crie outro cadastro quando quiser.');
+    showToast('Você saiu da conta.');
   }
 
   async function handleCreateRequest(newReq) {
@@ -1138,7 +983,6 @@ export default function App() {
     const archivedAt = Date.now();
     if (supabase) {
       try {
-        // Primeiro tenta atualizar status + motivo; se a coluna dispute_reason não existir, atualiza apenas status
         const { error } = await supabase
           .from('service_requests')
           .update({
@@ -1241,8 +1085,7 @@ export default function App() {
         const realErrorMsg =
           mpData?.error || mpError?.message || 'Verifique a Edge Function create-mp-checkout.';
         showToast(`Aviso Mercado Pago: ${realErrorMsg}`);
-      } catch (err) {
-        console.error('Falha ao chamar checkout Mercado Pago:', err);
+      } catch {
         showToast('Falha de rede ao chamar create-mp-checkout.');
       }
     }
@@ -1272,11 +1115,7 @@ export default function App() {
 
       if (payData) insertedPayId = payData.id;
 
-      await supabase
-        .from('quotes')
-        .update({ status: 'accepted' })
-        .eq('id', quote.id);
-
+      await supabase.from('quotes').update({ status: 'accepted' }).eq('id', quote.id);
       await supabase
         .from('service_requests')
         .update({ status: 'hired', selected_quote_id: quote.id })
@@ -1355,15 +1194,24 @@ export default function App() {
       }
     }
 
+    // Bug corrigido: agora salva archivedAt corretamente no estado local
     setRequests((prev) =>
-      prev.map((r) => (r.id === requestId ? { ...r, status: 'completed' } : r))
+      prev.map((r) => (r.id === requestId ? { ...r, status: 'completed', archivedAt } : r))
     );
     setPayments((prev) =>
       prev.map((p) => (p.requestId === requestId ? { ...p, status: 'released' } : p))
     );
     if (acceptedQuote) {
       setReviews((prev) => [
-        { id: 'rev-' + Date.now(), requestId, proId: acceptedQuote.proId, rating, comment },
+        {
+          id: 'rev-' + Date.now(),
+          requestId,
+          reviewerId: currentUser.id,
+          proId: acceptedQuote.proId,
+          rating,
+          comment,
+          createdAt: 'Agora',
+        },
         ...prev,
       ]);
       setProfilesList((prev) =>
@@ -1390,15 +1238,16 @@ export default function App() {
         .eq('request_id', requestId);
     }
 
+    // Bug corrigido: mantém status como 'disputed' e pagamento bloqueado em mediação
     setRequests((prev) =>
       prev.map((r) =>
-        r.id === requestId ? { ...r, status: 'completed', archivedAt } : r
+        r.id === requestId ? { ...r, status: 'disputed', disputeReason: reason } : r
       )
     );
     setPayments((prev) =>
-      prev.map((p) => (p.requestId === requestId ? { ...p, status: 'released' } : p))
+      prev.map((p) => (p.requestId === requestId ? { ...p, status: 'disputed' } : p))
     );
-    showToast('Contestações abertas: o pagamento permanece bloqueado durante a mediação.');
+    showToast('Mediação aberta: o pagamento permanece bloqueado até a análise.');
   }
 
   async function handleSendMessage(requestId, msgType, content, extra = {}) {
@@ -1458,7 +1307,6 @@ export default function App() {
 
       const { error } = await supabase.from('profiles').update(dbUpdate).eq('id', currentUser.id);
       if (error) {
-        // Caso alguma coluna opcional ainda não exista, salva o básico sem travar
         await supabase
           .from('profiles')
           .update({
@@ -1492,7 +1340,7 @@ export default function App() {
               }`}
             />
             <span className="truncate text-slate-300">
-              {dbConnected ? 'Nuvem conectada' : 'Modo demonstração'}
+              {dbConnected ? 'Nuvem conectada' : 'Conectando...'}
             </span>
           </div>
 
@@ -1608,6 +1456,7 @@ export default function App() {
         <main className="flex-1 px-4 pt-4">
           {screen === 'home' && (
             <HomeScreen
+              isLoadingData={isLoadingData}
               isGuestPreview={isGuestPreview}
               professionals={professionals}
               openRequests={openRequestsForPros}
@@ -1728,6 +1577,8 @@ export default function App() {
               platformFeePercent={PLATFORM_FEE_PERCENT}
               onUpdateProfile={handleUpdateProfile}
               onChangePassword={handleChangePassword}
+              onDeleteAccount={handleDeleteAccount}
+              onOpenPrivacy={() => setShowPrivacyModal(true)}
               onOpenRegister={() => handleLogoutAccount(true)}
               onLogout={() => handleLogoutAccount(false)}
             />
@@ -1752,7 +1603,13 @@ export default function App() {
             onLogin={handleLoginAccount}
             onForgotPassword={handleForgotPassword}
             onGoogleSignIn={handleGoogleSignIn}
+            onOpenPrivacy={() => setShowPrivacyModal(true)}
           />
+        )}
+
+        {/* Modal de Política de Privacidade e Termos de Uso (LGPD) */}
+        {showPrivacyModal && (
+          <PrivacyPolicyModal onClose={() => setShowPrivacyModal(false)} />
         )}
 
         {/* Modal de Notificações */}
@@ -1888,6 +1745,7 @@ function NavButton({ active, icon: Icon, label, onClick }) {
 // TELA INICIAL (DUAL: CONTRATAR OU PRESTAR SERVIÇO)
 // ============================================================================
 function HomeScreen({
+  isLoadingData,
   isGuestPreview,
   professionals,
   openRequests,
@@ -2018,7 +1876,11 @@ function HomeScreen({
         </div>
 
         <div className="space-y-3">
-          {professionals.length === 0 ? (
+          {isLoadingData ? (
+            <div className="bg-white rounded-2xl p-6 text-center border border-slate-200">
+              <p className="text-xs font-bold text-slate-500">Carregando profissionais...</p>
+            </div>
+          ) : professionals.length === 0 ? (
             <div className="bg-white rounded-2xl p-5 text-center border border-slate-200">
               <p className="text-xs font-bold text-slate-700">
                 Nenhum profissional ativo encontrado neste filtro.
@@ -2111,36 +1973,42 @@ function HomeScreen({
         </div>
 
         <div className="space-y-2.5">
-          {openRequests.map((req) => {
-            const meta = getCategoryMeta(req.category);
-            const client = profilesMap[req.clientId];
-            return (
-              <div
-                key={req.id}
-                onClick={() => onSelectRequest(req.id)}
-                className="bg-white p-3.5 rounded-2xl border border-slate-200 hover:border-emerald-400 transition cursor-pointer"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${meta.color}`}>
-                    {meta.name}
-                  </span>
-                  <span className="text-[11px] text-slate-400">{req.createdAt}</span>
+          {openRequests.length === 0 ? (
+            <div className="bg-white rounded-2xl p-4 text-center border border-slate-200">
+              <p className="text-xs text-slate-500">Nenhuma oferta aberta no momento.</p>
+            </div>
+          ) : (
+            openRequests.map((req) => {
+              const meta = getCategoryMeta(req.category);
+              const client = profilesMap[req.clientId];
+              return (
+                <div
+                  key={req.id}
+                  onClick={() => onSelectRequest(req.id)}
+                  className="bg-white p-3.5 rounded-2xl border border-slate-200 hover:border-emerald-400 transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${meta.color}`}>
+                      {meta.name}
+                    </span>
+                    <span className="text-[11px] text-slate-400">{req.createdAt}</span>
+                  </div>
+                  <h3 className="font-bold text-sm text-slate-900 mt-1.5">{req.title}</h3>
+                  <p className="text-xs text-slate-600 mt-1 line-clamp-2">{req.description}</p>
+                  <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                    <span className="flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-blue-500" />
+                      {req.neighborhood}
+                    </span>
+                    <span className="font-semibold text-blue-600 flex items-center gap-0.5">
+                      Orçar para {client?.fullName?.split(' ')[0] || 'Cliente'}
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
                 </div>
-                <h3 className="font-bold text-sm text-slate-900 mt-1.5">{req.title}</h3>
-                <p className="text-xs text-slate-600 mt-1 line-clamp-2">{req.description}</p>
-                <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-blue-500" />
-                    {req.neighborhood}
-                  </span>
-                  <span className="font-semibold text-blue-600 flex items-center gap-0.5">
-                    Orçar para {client?.fullName?.split(' ')[0] || 'Cliente'}
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       </section>
     </div>
@@ -2160,6 +2028,13 @@ function NewRequestScreen({ currentUser, onBack, onSubmit }) {
   const [photos, setPhotos] = useState([]);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const fileInputRef = useRef(null);
+
+  // Bug corrigido: função toggleIllustration declarada dentro do componente
+  function toggleIllustration(id) {
+    setSelectedIllustrations((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
 
   async function handleImproveWithAI() {
     if (!title.trim() && !description.trim()) return;
@@ -2483,23 +2358,6 @@ function ProBoardScreen({
                 <h3 className="font-extrabold text-sm text-slate-900">{req.title}</h3>
                 <p className="text-xs text-slate-600">{req.description}</p>
 
-                {req.illustrationIds?.length > 0 && (
-                  <div className="flex gap-2 overflow-x-auto pt-1">
-                    {req.illustrationIds.map((illId) => {
-                      const ill = PROBLEM_ILLUSTRATIONS.find((i) => i.id === illId);
-                      if (!ill) return null;
-                      return (
-                        <div key={ill.id} className="w-28 shrink-0 border border-slate-200 rounded-xl p-1.5 bg-slate-50">
-                          {ill.svg}
-                          <p className="text-[10px] font-semibold text-slate-700 mt-1 truncate">
-                            {ill.label}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
                   <span className="text-slate-500 flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-blue-600" />
@@ -2560,7 +2418,6 @@ function ProDetailScreen({ pro, proReviews = [], profilesMap = {}, onBack, onReq
       </button>
 
       <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-4">
-        {/* Cabeçalho do Perfil */}
         <div className="flex items-center gap-3.5">
           <div className="w-14 h-14 rounded-2xl bg-blue-600 text-white font-black text-lg flex items-center justify-center shrink-0">
             {pro.fullName
@@ -2590,7 +2447,6 @@ function ProDetailScreen({ pro, proReviews = [], profilesMap = {}, onBack, onReq
           </div>
         </div>
 
-        {/* Categorias de Atuação */}
         {pro.categories?.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {pro.categories.map((catId) => {
@@ -2609,7 +2465,6 @@ function ProDetailScreen({ pro, proReviews = [], profilesMap = {}, onBack, onReq
 
         <p className="text-xs text-slate-600 leading-relaxed">{pro.bio}</p>
 
-        {/* Tabela de Serviços / Preço Sugerido */}
         {pro.catalog?.length > 0 && (
           <div className="space-y-2">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
@@ -2639,7 +2494,6 @@ function ProDetailScreen({ pro, proReviews = [], profilesMap = {}, onBack, onReq
           </div>
         )}
 
-        {/* Botão ou Formulário de Orçamento Direto */}
         {!showDirectForm ? (
           <button
             type="button"
@@ -2706,7 +2560,6 @@ function ProDetailScreen({ pro, proReviews = [], profilesMap = {}, onBack, onReq
         )}
       </div>
 
-      {/* Avaliações e Comentários dos Clientes */}
       <div className="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-extrabold text-slate-900">
@@ -2773,7 +2626,7 @@ function MyOrdersScreen({
   profilesMap,
   onSelectRequest,
 }) {
-  const [activeTab, setActiveTab] = useState('services'); // 'services' | 'proposals' | 'history'
+  const [activeTab, setActiveTab] = useState('services');
   const [nowTs, setNowTs] = useState(Date.now());
 
   useEffect(() => {
@@ -2842,7 +2695,6 @@ function MyOrdersScreen({
         </p>
       </div>
 
-      {/* Abas de Separação */}
       <div className="grid grid-cols-3 gap-1.5 bg-slate-200/80 p-1 rounded-2xl">
         <button
           type="button"
@@ -2947,7 +2799,7 @@ function MyOrdersScreen({
 }
 
 // ============================================================================
-// DETALHE DO SERVIÇO: ORÇAMENTOS, PAGAMENTO RETIDO, CHAT, GPS E REMOÇÃO
+// DETALHE DO SERVIÇO: ORÇAMENTOS, PAGAMENTO RETIDO, CONCLUSÃO, MEDIAÇÃO E CHAT
 // ============================================================================
 function RequestDetailScreen({
   request,
@@ -3117,6 +2969,96 @@ function RequestDetailScreen({
           </div>
         )}
       </div>
+
+      {/* Painel do Profissional: Marcar como concluído */}
+      {request.status === 'hired' && isAssignedPro && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-3xl p-4 space-y-2.5">
+          <p className="text-xs font-extrabold text-emerald-950">
+            Já finalizou o serviço no local?
+          </p>
+          <p className="text-[11px] text-emerald-800">
+            Avise o cliente para que ele confirme e libere o pagamento retido.
+          </p>
+          <button
+            type="button"
+            onClick={onProMarkFinished}
+            className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
+          >
+            Marcar serviço como concluído
+          </button>
+        </div>
+      )}
+
+      {/* Painel do Cliente: Confirmar conclusão, avaliar ou abrir mediação */}
+      {(request.status === 'hired' || request.status === 'awaiting_confirmation') &&
+        isClientOwner && (
+          <div className="bg-blue-50 border border-blue-200 rounded-3xl p-4 space-y-3">
+            <h3 className="text-sm font-extrabold text-blue-950">
+              Confirmar conclusão e avaliar
+            </h3>
+            <div className="flex items-center gap-1">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setRating(star)}
+                  className="p-1 cursor-pointer"
+                >
+                  <Star
+                    className={`w-6 h-6 ${
+                      star <= rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+              placeholder="Deixe um comentário sobre o serviço..."
+              className="w-full px-3 py-2 rounded-xl border border-blue-200 bg-white text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => onClientConfirmCompletion(rating, reviewComment)}
+              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
+            >
+              Confirmar conclusão e liberar pagamento
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowDisputeBox((prev) => !prev)}
+              className="w-full py-2 rounded-xl bg-white border border-red-200 text-red-700 text-xs font-bold cursor-pointer"
+            >
+              Relatar problema / abrir mediação
+            </button>
+
+            {showDisputeBox && (
+              <div className="space-y-2 pt-1">
+                <textarea
+                  rows={2}
+                  value={disputeText}
+                  onChange={(e) => setDisputeText(e.target.value)}
+                  placeholder="Explique o que aconteceu. O pagamento ficará bloqueado durante a análise."
+                  className="w-full px-3 py-2 rounded-xl border border-red-200 bg-white text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!disputeText.trim()) return;
+                    onOpenDispute(disputeText.trim());
+                    setShowDisputeBox(false);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-red-600 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Abrir mediação e bloquear pagamento
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
       {/* Opção de Gorjeta para o Profissional após conclusão */}
       {request.status === 'completed' && acceptedQuote && (
@@ -3357,7 +3299,7 @@ function RequestDetailScreen({
                   className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                 >
                   <span className="text-[10px] text-slate-400 mb-0.5 px-1">
-                    {sender?.fullName.split(' ')[0] || 'Usuário'} • {m.createdAt}
+                    {sender?.fullName?.split(' ')[0] || 'Usuário'} • {m.createdAt}
                   </span>
                   <div
                     className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs ${
@@ -3614,6 +3556,64 @@ function ProtectedCheckoutModal({ quote, pro, onClose, onConfirm }) {
 }
 
 // ============================================================================
+// MODAL DE POLÍTICA DE PRIVACIDADE E TERMOS DE USO (LGPD / LOJAS)
+// ============================================================================
+function PrivacyPolicyModal({ onClose }) {
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
+      <div className="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl space-y-3 max-h-[85vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <FileText className="w-5 h-5 text-blue-600" />
+            <h3 className="text-base font-extrabold text-slate-900">
+              Privacidade e Termos (LGPD)
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="text-xs text-slate-600 space-y-2.5 leading-relaxed">
+          <p>
+            <strong>1. Coleta de Dados:</strong> O aplicativo <strong>Mão na Massa</strong> coleta
+            apenas as informações necessárias para conectar clientes e profissionais com segurança:
+            nome, CPF, telefone/WhatsApp, e-mail, endereço/CEP, fotos dos serviços e localização
+            GPS (quando autorizada no chat).
+          </p>
+          <p>
+            <strong>2. Segurança e Pagamentos:</strong> Os pagamentos são processados em ambiente
+            protegido pelo Mercado Pago. A taxa fixa da plataforma é de <strong>5%</strong>,
+            descontada apenas quando o serviço é concluído.
+          </p>
+          <p>
+            <strong>3. Exclusão de Conta (LGPD):</strong> Você pode solicitar a exclusão e
+            desativação dos seus dados a qualquer momento diretamente na aba{' '}
+            <strong>Perfil → Excluir minha conta</strong>.
+          </p>
+          <p>
+            <strong>4. Verificação de Identidade:</strong> Os documentos (RG/CNH) enviados são
+            usados exclusivamente para validação de segurança da conta.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-full py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
+        >
+          Entendi
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
 // MODAL DE CADASTRO ÚNICO E LOGIN
 // ============================================================================
 function AuthRegistrationModal({
@@ -3622,8 +3622,9 @@ function AuthRegistrationModal({
   onLogin,
   onForgotPassword,
   onGoogleSignIn,
+  onOpenPrivacy,
 }) {
-  const [mode, setMode] = useState('register'); // 'register' | 'login' | 'forgot'
+  const [mode, setMode] = useState('register');
   const [fullName, setFullName] = useState('');
   const [cpf, setCpf] = useState('');
   const [birthDate, setBirthDate] = useState('');
@@ -3727,7 +3728,6 @@ function AuthRegistrationModal({
           </button>
         </div>
 
-        {/* Botão de Cadastro/Login Rápido com Google */}
         <button
           type="button"
           onClick={onGoogleSignIn}
@@ -3751,7 +3751,7 @@ function AuthRegistrationModal({
               d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
             />
           </svg>
-          <span>Continuar com o Google (puxar e-mail e nome)</span>
+          <span>Continuar com o Google</span>
         </button>
 
         <div className="flex items-center gap-2 my-3">
@@ -3980,6 +3980,18 @@ function AuthRegistrationModal({
               ? 'Concluir cadastro verificado'
               : 'Entrar no Mão na Massa'}
           </button>
+
+          <p className="text-[10px] text-center text-slate-500">
+            Ao continuar, você concorda com a nossa{' '}
+            <button
+              type="button"
+              onClick={onOpenPrivacy}
+              className="text-blue-600 font-bold hover:underline cursor-pointer"
+            >
+              Política de Privacidade e Termos (LGPD)
+            </button>
+            .
+          </p>
         </form>
       </div>
     </div>
@@ -3987,7 +3999,7 @@ function AuthRegistrationModal({
 }
 
 // ============================================================================
-// TELA DE PERFIL
+// TELA DE PERFIL (COM LGPD, POLÍTICA DE PRIVACIDADE E EXCLUSÃO DE CONTA)
 // ============================================================================
 function ProfileScreen({
   user,
@@ -3995,6 +4007,8 @@ function ProfileScreen({
   platformFeePercent,
   onUpdateProfile,
   onChangePassword,
+  onDeleteAccount,
+  onOpenPrivacy,
   onOpenRegister,
   onLogout,
 }) {
@@ -4017,10 +4031,11 @@ function ProfileScreen({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [pwdFeedback, setPwdFeedback] = useState('');
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const docInputRef = useRef(null);
 
   const needsGoogleCompletion =
-    !user.cpf || user.cpf === 'Pendente' || !user.phone || !user.neighborhood;
+    !isGuestPreview && (!user.cpf || user.cpf === 'Pendente' || !user.phone || !user.neighborhood);
 
   useEffect(() => {
     setFullName(user.fullName || '');
@@ -4036,6 +4051,38 @@ function ProfileScreen({
     setCatalog(user.catalog || []);
     setIdDocPhoto(user.idDocPhoto || null);
   }, [user]);
+
+  if (isGuestPreview) {
+    return (
+      <div className="space-y-4">
+        <div className="bg-gradient-to-br from-blue-700 to-indigo-700 text-white rounded-3xl p-5 shadow-md space-y-3">
+          <h2 className="text-lg font-black leading-tight">
+            Sua conta única no Mão na Massa
+          </h2>
+          <p className="text-xs text-blue-100 leading-relaxed">
+            Cadastre-se uma única vez para contratar profissionais verificados ou oferecer seus
+            serviços com pagamento protegido e taxa fixa de {platformFeePercent}%.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenRegister}
+            className="w-full py-3 rounded-2xl bg-white text-blue-700 text-xs font-extrabold cursor-pointer"
+          >
+            Criar conta ou Entrar
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenPrivacy}
+          className="w-full py-3 rounded-2xl bg-white border border-slate-200 text-xs font-bold text-slate-700 flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <FileText className="w-4 h-4 text-blue-600" />
+          <span>Política de Privacidade e Termos (LGPD)</span>
+        </button>
+      </div>
+    );
+  }
 
   async function handleGenerateProBioWithAI() {
     setIsAiBioLoading(true);
@@ -4084,6 +4131,12 @@ Responda apenas com a apresentação.`;
 
   function handleSaveAll(e) {
     e.preventDefault();
+    const newVerificationStatus = user.isVerified
+      ? 'verified'
+      : idDocPhoto
+      ? 'pending'
+      : 'unverified';
+
     onUpdateProfile({
       fullName,
       cpf: cpf.trim() || 'Pendente',
@@ -4094,7 +4147,7 @@ Responda apenas com a apresentação.`;
       streetAddress: streetAddress.trim(),
       bio,
       isProEnabled,
-      isVerified: Boolean(idDocPhoto || (cpf.trim() && cpf.trim() !== 'Pendente')),
+      verificationStatus: newVerificationStatus,
       idDocPhoto,
       categories,
       catalog,
@@ -4124,10 +4177,16 @@ Responda apenas com a apresentação.`;
               className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                 user.isVerified
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : user.verificationStatus === 'pending'
+                  ? 'bg-blue-50 text-blue-700 border-blue-200'
                   : 'bg-amber-50 text-amber-700 border-amber-200'
               }`}
             >
-              {user.isVerified ? '✓ Identidade verificada' : '⚠ Complete seus dados e envie RG/CNH'}
+              {user.isVerified
+                ? '✓ Identidade verificada'
+                : user.verificationStatus === 'pending'
+                ? '⏳ Documento em análise'
+                : '⚠ Complete seus dados e envie RG/CNH'}
             </span>
           </div>
         </div>
@@ -4137,7 +4196,7 @@ Responda apenas com a apresentação.`;
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900">
           <p className="font-extrabold">Complete seu cadastro (Login com Google)</p>
           <p className="text-[11px] text-amber-800 mt-0.5">
-            Preencha seu CPF, WhatsApp, endereço e anexe uma foto do seu <strong>RG ou CNH</strong> para liberar a verificação do perfil.
+            Preencha seu CPF, WhatsApp, endereço e anexe uma foto do seu <strong>RG ou CNH</strong> para solicitar a verificação do perfil.
           </p>
         </div>
       )}
@@ -4225,14 +4284,13 @@ Responda apenas com a apresentação.`;
           </div>
         </div>
 
-        {/* Envio de Documento (RG ou CNH) */}
         <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-3 space-y-2">
           <p className="text-xs font-extrabold text-blue-950 flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-blue-600" />
             <span>Documento de Identidade (RG ou CNH)</span>
           </p>
           <p className="text-[11px] text-blue-800">
-            Envie uma foto nítida do seu RG ou CNH para validar sua conta com segurança.
+            Envie uma foto nítida do seu RG ou CNH para validação de segurança da conta.
           </p>
           <input
             ref={docInputRef}
@@ -4252,8 +4310,8 @@ Responda apenas com a apresentação.`;
           {idDocPhoto && (
             <div className="relative rounded-xl overflow-hidden border border-blue-200 h-28 bg-white">
               <img src={idDocPhoto} alt="Documento" className="w-full h-full object-contain" />
-              <span className="absolute bottom-1.5 right-1.5 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
-                ✓ Anexado
+              <span className="absolute bottom-1.5 right-1.5 bg-blue-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                Em análise
               </span>
             </div>
           )}
@@ -4441,7 +4499,17 @@ Responda apenas com a apresentação.`;
         </button>
       </div>
 
+      {/* Privacidade, Trocar de Conta, Sair e Excluir Conta (LGPD / Lojas) */}
       <div className="bg-white rounded-3xl border border-slate-200 p-4 shadow-xs space-y-2.5">
+        <button
+          type="button"
+          onClick={onOpenPrivacy}
+          className="w-full py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <FileText className="w-3.5 h-3.5 text-blue-600" />
+          <span>Política de Privacidade e Termos (LGPD)</span>
+        </button>
+
         <button
           type="button"
           onClick={onOpenRegister}
@@ -4454,12 +4522,56 @@ Responda apenas com a apresentação.`;
         <button
           type="button"
           onClick={onLogout}
-          className="w-full py-2.5 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-extrabold text-red-700 flex items-center justify-center gap-1.5 cursor-pointer"
+          className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-800 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
           <span>Sair da conta</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setShowDeleteConfirm(true)}
+          className="w-full py-2.5 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-extrabold text-red-700 flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>Excluir minha conta (LGPD)</span>
+        </button>
       </div>
+
+      {/* Modal de Confirmação de Exclusão de Conta */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
+          <div className="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl space-y-3">
+            <h3 className="text-base font-extrabold text-red-700">
+              Excluir minha conta?
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Esta ação desativará seu perfil imediatamente e você deixará de aparecer nas buscas,
+              conforme as regras da <strong>LGPD</strong>, <strong>Google Play</strong> e{' '}
+              <strong>App Store</strong>.
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(false)}
+                className="py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeleteConfirm(false);
+                  onDeleteAccount();
+                }}
+                className="py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Confirmar exclusão
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
